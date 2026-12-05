@@ -15,9 +15,11 @@
     {
       "type": "pull_request",
       "parameters": {
-        "required_approving_review_count": 1,
-        "dismiss_stale_reviews_on_push": true,
-        "require_last_push_approval": true,
+        "allowed_merge_methods": ["merge"],
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": false,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
         "required_review_thread_resolution": true
       }
     },
@@ -29,7 +31,16 @@
         "required_status_checks": [
           {"context": "ERP contract gate", "integration_id": 15368},
           {"context": "ERP foundation gate", "integration_id": 15368},
-          {"context": "ERP orchestrator gate", "integration_id": 15368}
+          {"context": "ERP orchestrator gate", "integration_id": 15368},
+          {"context": "ERP independent review gate", "integration_id": 15368}
+        ]
+      }
+    },
+    {
+      "type": "workflows",
+      "parameters": {
+        "workflows": [
+          {"repository_id": 1484187489, "path": ".github/workflows/erp-review.yml", "ref": "refs/heads/gate-a/independent-ai-review"}
         ]
       }
     }

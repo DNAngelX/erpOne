@@ -24,10 +24,14 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           persist-credentials: false
+      - name: Prepare runner-owned environment
+        run: install -m 600 .env.example .env
       - run: docker compose config --quiet
       - run: docker compose run --build --rm tests
       - name: SQLite regressions and API contracts
-        run: docker compose run --rm -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -e FOUNDATION_VERIFY_REDIS=0 tests vendor/bin/pest
+        run: >-
+          docker compose run --rm -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory:
+          -e FOUNDATION_VERIFY_REDIS=0 tests vendor/bin/pest
       - run: docker compose up --wait api worker scheduler
       - run: python3 tests/smoke.py
       - if: failure()

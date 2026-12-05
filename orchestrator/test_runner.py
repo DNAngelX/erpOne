@@ -273,25 +273,58 @@ class RunnerTests(unittest.TestCase):
         self.state.phase_result(phase,{"outcome":"completed","decision":"approve","session_id":"independent"},
                                 candidate=candidate)
         self.state.record_test_run("one","candidate",candidate,time.time(),"passed",[],"fixture")
-        self.state.set_pending_integration(claim,candidate,"fixture",{"review":phase,"touched":["fixture.txt"]})
+        self.state.set_pending_integration(claim,candidate,"fixture",{"base":base,"review":phase,"touched":["fixture.txt"]})
         with self.assertRaisesRegex(ValueError,"pull request number"):
             self.state.control("integrate",{"task_id":"one"})
-        self.state.control("integrate",{"task_id":"one","pull_request":3})
+        self.state.config["auto_integrate"]=True
         admitted,=self.state.requested_integration()
         evidence={"repository":"fixture/repo","branch":"main","pull_request":3,"candidate":candidate,
-                  "merge":merged,"protection":{"kind":"ruleset","id":4},"checks":{key:[1] for key in CHECKS},"reviews":[2]}
+                  "base":base,"phase":phase,"merge":merged,"protection":{"kind":"ruleset","id":4},
+                  "checks":{key:[1] for key in CHECKS},"reviews":[2]}
         with patch("orchestrator.runner.GitHubGate") as github:
-            github.return_value.merged_candidate.side_effect=GitHubPending("Required check failed.")
-            runner.integrate(*admitted)
+            remote=github.return_value
+            remote.protected_tip.return_value=(base,{"kind":"ruleset","id":4})
+            remote.find_candidate_pr.return_value=None
+            remote.create_candidate_pr.return_value=3
+            remote.candidate_pr.return_value={"number":3,"state":"open","base":{"sha":base}}
+            remote.merge_when_checked.side_effect=GitHubPending("Required check failed.")
+            with patch.object(runner.git,"publish_candidate") as publish:
+                runner.integrate(*admitted)
+                publish.assert_called_once_with(remote,candidate)
+            remote.create_candidate_pr.assert_called_once_with("erp-candidate/"+candidate)
+            remote.review_receipt.assert_called_once_with(remote.candidate_pr.return_value,base,phase,publish=True)
+            remote.merged_candidate.assert_not_called()
             self.assertEqual(runner.git.current(),base)
             self.assertIsNone(self.state.claim("worker-2","pilot"))
             runner.github_retry.clear()
-            github.return_value.merged_candidate.side_effect=None
-            github.return_value.merged_candidate.return_value=evidence
+            registered,=self.state.requested_integration()
+            self.assertEqual(registered[1]["pull_request"],3)
+            with self.state.connect(True) as db:
+                self.state.put(db,"mode","stopped")
+            with self.assertRaises(GitHubPending):
+                self.state.dispatch_github_merge(registered[0],3,phase,lambda:self.fail("Merge dispatched after stop"))
+            with self.state.connect(True) as db:
+                self.state.put(db,"mode","pilot")
+            remote.merge_when_checked.side_effect=None
+            remote.merged_candidate.side_effect=GitHubPending("Post-merge checks pending.")
+            runner.integrate(*registered)
+            self.assertEqual(runner.git.current(),base)
+            self.assertIsNone(self.state.claim("worker-2","pilot"))
+            runner.github_retry.clear()
+            remote.candidate_pr.return_value={"merged":True}
+            remote.merged_candidate.side_effect=None
+            remote.merged_candidate.return_value=evidence
+            with patch.object(runner.git,"fetch_github_main"), patch.object(runner,"gates",side_effect=RuntimeError("local gate failed")):
+                runner.integrate(*registered)
+            self.assertEqual(runner.git.current(),base)
+            self.assertIsNone(self.state.claim("worker-2","pilot"))
+            self.assertEqual(self.state.requested_integration()[0][0]["sha"],candidate)
+            runner.github_retry.clear()
             with patch.object(runner.git,"fetch_github_main"), patch.object(runner,"gates") as gate:
                 gate.side_effect=lambda *args,**kwargs: self.state.record_test_run(
                     "one","integration",merged,time.time(),"passed",[],"fixture")
-                runner.integrate(*admitted)
+                runner.integrate(*registered)
+            remote.merged_candidate.assert_called_with(3,candidate,base,phase)
         self.assertEqual(runner.git.current(),merged)
         self.assertEqual(self.state.claim("worker-2","pilot")["id"],"next")
         self.assertIn("github_integration_verified",{row["kind"] for row in self.state.snapshot()["events"]})

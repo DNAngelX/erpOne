@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -40,7 +41,22 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('import_outcomes');
-        Schema::dropIfExists('import_checkpoints');
+        $dropTables = static function (): void {
+            Schema::dropIfExists('import_outcomes');
+            Schema::dropIfExists('import_checkpoints');
+        };
+        if (DB::getDriverName() !== 'sqlite') {
+            $dropTables();
+
+            return;
+        }
+
+        DB::transaction(function () use ($dropTables): void {
+            if (Schema::hasTable('import_outcomes')) {
+                // SQLite deletes rows during DROP TABLE and enforces the self-reference's RESTRICT action.
+                DB::table('import_outcomes')->whereNotNull('conflicting_key_hash')->delete();
+            }
+            $dropTables();
+        });
     }
 };
