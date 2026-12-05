@@ -1,0 +1,69 @@
+{
+  "backend": "simulation",
+  "workers": 2,
+  "max_workers": 8,
+  "max_attempts": 3,
+  "circuit_limit": 2,
+  "lease_seconds": 30,
+  "phase_idle_seconds": 1800,
+  "gate_seconds": 600,
+  "retry_delay": 4,
+  "rate_cooldown": 60,
+  "pilot_cap": 3,
+  "coverage_review_seconds": 604800,
+  "auto_integrate": false,
+  "erp_enabled": false,
+  "github": null,
+  "integration_ref": "refs/heads/erp-orchestrator/integration",
+  "baseline_ref": "HEAD",
+  "codex_binary": "codex",
+  "limits": {
+    "run_seconds": 3600,
+    "daily_tokens": 400000,
+    "total_tokens": 1000000,
+    "reserve_tokens": 20000,
+    "max_turns": 50,
+    "daily_cost": null,
+    "total_cost": null,
+    "reserve_cost": 2
+  },
+  "weekly_quota": {
+    "reserve_percent": 10,
+    "max_age_seconds": 180
+  },
+  "pilot_limits": {
+    "max_turns": null,
+    "run_seconds": null
+  },
+  "workflow": {
+    "routine_packages": [],
+    "standard_packages": []
+  },
+  "routing": {
+    "models": {},
+    "default": {},
+    "roles": {},
+    "domains": {},
+    "modules": {},
+    "tasks": {},
+    "workers": {},
+    "fallbacks": [],
+    "prices": {},
+    "tier_suffixes": {
+      "light": [
+        "-luna",
+        "-terra"
+      ],
+      "standard": [
+        "-sol"
+      ],
+      "critical": [
+        "-astra"
+      ]
+    }
+  },
+  "webhooks": {
+    "allowed_hosts": []
+  },
+  "split_threshold": 70
+}

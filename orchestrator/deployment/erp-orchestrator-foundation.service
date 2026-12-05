@@ -1,0 +1,15 @@
+[Unit]
+Description=ERP Foundation development and isolated test services
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+PartOf=erp-orchestrator.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/root/erp-backend
+ExecStart=/usr/bin/docker compose -f compose.yaml -f compose.override.yaml -f orchestrator/deployment/compose.runtime.yaml --profile test up -d --no-build --wait --wait-timeout 180 api worker scheduler database-test redis-test
+ExecStop=/usr/bin/docker compose -f compose.yaml -f compose.override.yaml -f orchestrator/deployment/compose.runtime.yaml --profile test stop
+TimeoutStartSec=240
+TimeoutStopSec=90

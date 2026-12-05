@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Module Specification"
+  short_description: "Convert evidence into an OpenSpec change"

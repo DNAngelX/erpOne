@@ -1,0 +1,153 @@
+name: erp-foundation
+x-php: &php
+  build: .
+  image: erp-foundation:dev
+  volumes:
+    - .:/workspace
+    - vendor:/workspace/vendor
+x-app-env: &env
+  APP_ENV: local
+  APP_DEBUG: "false"
+  LOG_STACK: stderr
+  DB_CONNECTION: mariadb
+  DB_HOST: database
+  DB_DATABASE: erp
+  DB_USERNAME: erp
+  DB_PASSWORD: ${ERP_DEV_DB_PASSWORD:-erp-local-development}
+  DB_URL: ""
+  CACHE_STORE: redis
+  QUEUE_CONNECTION: redis
+  REDIS_HOST: redis
+  REDIS_URL: ""
+  SESSION_DRIVER: array
+x-db: &db
+  image: mariadb:11.4@sha256:221c31c85c2243416cd7067326bc803694243bcf1d1edd3e655bee3e3124a476
+  healthcheck:
+    test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+    interval: 3s
+    timeout: 5s
+    retries: 30
+x-redis: &redis
+  image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+  healthcheck:
+    test: ["CMD", "redis-cli", "ping"]
+    interval: 3s
+    timeout: 3s
+    retries: 30
+services:
+  install:
+    <<: *php
+    environment:
+      COMPOSER_ALLOW_SUPERUSER: "1"
+    command:
+      - sh
+      - -ec
+      - |
+        composer install --no-interaction --prefer-dist
+        if [ ! -f .env ]; then
+          umask 077
+          cp .env.example .env
+        fi
+        if ! grep -Eq '^APP_KEY=.+$' .env; then
+          php artisan key:generate
+        fi
+  database:
+    <<: *db
+    environment:
+      MARIADB_DATABASE: erp
+      MARIADB_USER: erp
+      MARIADB_PASSWORD: ${ERP_DEV_DB_PASSWORD:-erp-local-development}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - database:/var/lib/mysql
+  redis:
+    <<: *redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+  migrate:
+    <<: *php
+    environment: *env
+    depends_on:
+      install: {condition: service_completed_successfully}
+      database: {condition: service_healthy}
+    command: ["php", "artisan", "migrate", "--force"]
+  api:
+    <<: *php
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8080", "--no-reload"]
+    ports:
+      - "127.0.0.1:${ERP_API_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8080/api/v1/health') === false ? 1 : 0);"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+  worker:
+    <<: *php
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    command: ["php", "artisan", "queue:work", "redis", "--timeout=60", "--tries=3", "--sleep=1"]
+    stop_grace_period: 70s
+  scheduler:
+    <<: *php
+    environment: *env
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+      redis: {condition: service_healthy}
+    command: ["php", "artisan", "schedule:work"]
+  database-test:
+    <<: *db
+    profiles: [test]
+    environment:
+      MARIADB_DATABASE: erp_test
+      MARIADB_USER: erp_test
+      MARIADB_PASSWORD: erp-isolated-test
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    tmpfs:
+      - /var/lib/mysql
+  redis-test:
+    <<: *redis
+    profiles: [test]
+  tests:
+    <<: *php
+    profiles: [test]
+    depends_on:
+      install: {condition: service_completed_successfully}
+      database-test: {condition: service_healthy}
+      redis-test: {condition: service_healthy}
+    environment:
+      APP_ENV: testing
+      APP_DEBUG: "false"
+      DB_CONNECTION: mariadb
+      DB_HOST: database-test
+      DB_DATABASE: erp_test
+      DB_USERNAME: erp_test
+      DB_PASSWORD: erp-isolated-test
+      DB_URL: ""
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      REDIS_HOST: redis-test
+      REDIS_URL: ""
+      FOUNDATION_VERIFY_REDIS: "1"
+    command: ["sh", "-ec", "composer validate --strict --no-interaction && vendor/bin/pint --test && vendor/bin/pest"]
+  tooling:
+    environment:
+      OPENSPEC_TELEMETRY: "0"
+    image: node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+    profiles: [test, tools]
+    working_dir: /workspace
+    volumes:
+      - .:/workspace
+      - node_modules:/workspace/node_modules
+    command: ["sh", "-ec", "npm ci --no-audit --no-fund && npm run lint:api && npm run spec -- validate --all --strict"]
+volumes:
+  vendor:
+  node_modules:
+  database:
+  redis:

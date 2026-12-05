@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Master Orchestrator"
+  short_description: "Coordinate ERP modules and phase gates"

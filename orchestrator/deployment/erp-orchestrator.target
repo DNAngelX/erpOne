@@ -1,0 +1,6 @@
+[Unit]
+Description=ERP Orchestrator and Foundation development runtime
+Wants=erp-orchestrator-foundation.service erp-orchestrator.service erp-orchestrator-dashboard.service erp-orchestrator-dashboard-local.service erp-orchestrator-health.timer erp-orchestrator-backup.timer
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1523 @@
+{
+  "schema_version": 3,
+  "audited_baseline": "ERP Settings Pilot 6a3593771b4d1efbe066d22032f6f756bc08361a; Pilot 2 d4159e7e2f052ab1c226c8a15310432559f3c7b2; lokale Orchestrator-Readiness",
+  "statuses": {
+    "Implemented": "In Code oder als ausdrücklich angeforderte Strategie vorhanden. Ein eigener Ausführungsnachweis steht aus.",
+    "Tested": "Automatisierter Test für den beschriebenen Umfang erfolgreich. Bei externen Schnittstellen gegebenenfalls mit synthetischem Gegenüber.",
+    "Verified": "Im Audit unabhängig über einen relevanten realen lokalen Einstiegspunkt oder mit einem beobachteten Dienst bestätigt.",
+    "Missing": "Eine konkret erforderliche Ausführung oder Verbindung fehlt im derzeitigen Umfang.",
+    "Blocked": "Nachweis oder Ausführung hängt von fehlender Betreiberfreigabe, Zielumgebung oder belastbarer externer Evidenz ab.",
+    "Unknown": "Für die konkrete fachliche Aussage liegt noch keine belastbare Evidenz vor."
+  },
+  "requirements": [
+    {
+      "id": "master.persist",
+      "section": "original",
+      "requirement": "Projektstatus dauerhaft laden",
+      "status": "Verified",
+      "evidence": [
+        "state.py:initialize,snapshot"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "master.ready",
+      "section": "original",
+      "requirement": "Offene und implementierbare Arbeit auswählen, Abhängigkeiten prüfen",
+      "status": "Verified",
+      "evidence": [
+        "state.py:claim,waves"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "master.parallel",
+      "section": "original",
+      "requirement": "Unabhängige Tasks mehreren Workern zuweisen",
+      "status": "Verified",
+      "evidence": [
+        "runner.py:Coordinator.run",
+        "test_runner.py:test_named_pilot_runs_independent_tasks_together_and_waits_for_dependencies",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 belegt 589,5 Sekunden Überlappung in zwei Worker-Slots einer isolierten Queue.",
+      "gate": "A"
+    },
+    {
+      "id": "master.skills",
+      "section": "original",
+      "requirement": "Sub-Skills nach Arbeitsphase und Capability aktivieren",
+      "status": "Tested",
+      "evidence": [
+        "planning.py:SKILLS,bundle"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "master.progress",
+      "section": "original",
+      "requirement": "Fortschritt, Ergebnisse, Blocker und Folgetasks dokumentieren",
+      "status": "Tested",
+      "evidence": [
+        "state.py:complete,block,phase_result"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "master.retry",
+      "section": "original",
+      "requirement": "Fehlgeschlagene Aufgaben begrenzt neu einplanen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:fail"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "master.restart",
+      "section": "original",
+      "requirement": "Fortschritt nach Neustart wiederaufnehmen",
+      "status": "Verified",
+      "evidence": [
+        "state.py:reap,recover_promotion"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "skills.master",
+      "section": "original",
+      "requirement": "Master Skill und neun spezialisierte Skills",
+      "status": "Implemented",
+      "evidence": [
+        ".agents/skills"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "basis.plan",
+      "section": "original",
+      "requirement": "Masterplan, Datenbankevidenz, API, OpenSpec, AGENTS und Foundation als Grundlage",
+      "status": "Verified",
+      "evidence": [
+        "planning.py:import_plan,bundle"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "exec.official",
+      "section": "original",
+      "requirement": "Lokale offizielle Codex-Schnittstellen",
+      "status": "Verified",
+      "evidence": [
+        "codex.py:discover,run_worker",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 belegt 16 reale Codex-CLI-Starts über zwei getrennte Worker-Sitzungen.",
+      "gate": "A"
+    },
+    {
+      "id": "exec.locking",
+      "section": "original",
+      "requirement": "Persistente Queue, Task Locking und Lease-Fencing",
+      "status": "Tested",
+      "evidence": [
+        "state.py:claim,owned"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "exec.worktrees",
+      "section": "original",
+      "requirement": "Git-Worktrees und getrennte Worker-Sitzungen",
+      "status": "Verified",
+      "evidence": [
+        "runner.py:Git.checkout",
+        "codex.py:run_worker",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 belegt getrennte Worktrees, unabhängige CLI-Sitzungen und isolierte Testinfrastruktur.",
+      "gate": "A"
+    },
+    {
+      "id": "exec.protocol",
+      "section": "original",
+      "requirement": "Strukturierte Ergebnisse und Phasenmetrik",
+      "status": "Tested",
+      "evidence": [
+        "codex.py:_SCHEMA",
+        "state.py:phase_result"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "exec.quality",
+      "section": "original",
+      "requirement": "Unabhängige Review-, Test- und Integrations-Gates",
+      "status": "Verified",
+      "evidence": [
+        "runner.py:gates,handle,integrate",
+        "release_gate.py",
+        "gate-smoke.php",
+        "test_runner.py",
+        "validation.md"
+      ],
+      "limitation": "Zwei Piloten belegen lokale Modellreviews. Der gezielte Docker-Negativtest zeigt, dass ein fehlgeschlagenes Integrationsgate Git-Ref und Nachfolger sperrt. GitHub-Durchsetzung folgt unter security.github-gates.",
+      "gate": "A"
+    },
+    {
+      "id": "exec.controls",
+      "section": "original",
+      "requirement": "Start, Pause, Stop, Resume, Pilot und Dry Run",
+      "status": "Tested",
+      "evidence": [
+        "state.py:control",
+        "__main__.py"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "exec.backup",
+      "section": "original",
+      "requirement": "Statusübersicht und SQLite-Backup/Restore",
+      "status": "Verified",
+      "evidence": [
+        "state.py:snapshot,backup,restore"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "safe.production",
+      "section": "original",
+      "requirement": "Kein autonomer Zugriff auf das produktive PlentyONE",
+      "status": "Implemented",
+      "evidence": [
+        "codex.py:_worker_command"
+      ],
+      "limitation": "Workerprofile sperren Netzwerk, externe MCPs und Web-Suche. Für neue Quellen gilt gesonderte Freigabe und bereinigte Evidenz.",
+      "gate": "A"
+    },
+    {
+      "id": "safe.write",
+      "section": "original",
+      "requirement": "Schreibende Untersuchungen nur in einem autorisierten Testsystem",
+      "status": "Implemented",
+      "evidence": [
+        "README.md",
+        "codex.py:_worker_command",
+        "test_runner.py"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "safe.private",
+      "section": "original",
+      "requirement": "Keine produktiven Secrets, personenbezogenen Daten oder privaten Reverse-Engineering-Quellen im Repo",
+      "status": "Implemented",
+      "evidence": [
+        "planning.py:bundle",
+        "security.py",
+        "runner.py:Git.check_diff"
+      ],
+      "limitation": "Pfadisolierung, private Ablage und Pattern-Prüfung begrenzen Offenlegung. Inhaltliche Provenienz und vollständige PII-Abdeckung verlangen eine menschliche Prüfung.",
+      "gate": "A"
+    },
+    {
+      "id": "safe.requirements",
+      "section": "original",
+      "requirement": "Unbekannte Regeln blockieren statt erfinden, unabhängige Tasks weiterführen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:block,claim"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "safe.architecture",
+      "section": "original",
+      "requirement": "Guardrails, Kosten, Plugin-Scope und grundlegende Architektur nur durch Menschen ändern",
+      "status": "Implemented",
+      "evidence": [
+        "runner.py:Git.check_diff",
+        "state.py:plan",
+        "README.md"
+      ],
+      "limitation": "Geschützte Pfade sowie deklarierte Scope- und Architekturänderungen sind gesperrt. Neue Owner brauchen eine Freigabe. Inhaltliche Grenzen innerhalb eines bestehenden Owners bleiben prüfergestützt.",
+      "gate": "A"
+    },
+    {
+      "id": "safe.rollout",
+      "section": "original",
+      "requirement": "Simulationsnachweis ohne Start der vollständigen ERP-Entwicklung",
+      "status": "Verified",
+      "evidence": [
+        "__main__.py:demo",
+        "config.example.json"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.catalog",
+      "section": "1.models",
+      "requirement": "Verfügbare Modelle und unterstützte Reasoning-Stufen ermitteln",
+      "status": "Verified",
+      "evidence": [
+        "codex.py:discover"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.entitlements",
+      "section": "1.models",
+      "requirement": "Katalog, tatsächliche Kontoberechtigung, Rate Limits und Quotas unterscheiden",
+      "status": "Blocked",
+      "evidence": [
+        "codex.py:_error_type",
+        "state.py:fail"
+      ],
+      "limitation": "Der Settings-Pilot belegt abgeschlossene Aufrufe mit gpt-6.1-terra, gpt-6.2-sol und gpt-6.2-astra in den protokollierten Stufen. Übrige Katalogprofile und höhere Stufen ohne erfolgreichen Aufruf sind offen.",
+      "gate": "A"
+    },
+    {
+      "id": "models.config",
+      "section": "1.models",
+      "requirement": "Modellpolitik unabhängig von Skills",
+      "status": "Implemented",
+      "evidence": [
+        "config.example.json",
+        "state.py:control"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.classification",
+      "section": "1.models",
+      "requirement": "Risiko, Fähigkeiten und Komplexität für Routing verwenden",
+      "status": "Tested",
+      "evidence": [
+        "planning.py:import_plan",
+        "runner.py:inferred_routing"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.routing",
+      "section": "1.models",
+      "requirement": "Günstige Tier-Optionen für einfache Arbeit und stärkere für kritische Aufgaben",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:inferred_routing,execution_profile",
+        "test_runner.py",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 belegt Sol/medium und Sol/high. Der zusätzliche Paarvergleich validiert Terra/low für den gemessenen nativen Reference-Slice auf beiden Datenbanken. Sol/medium bleibt das allgemeine Routineprofil.",
+      "gate": "A"
+    },
+    {
+      "id": "models.escalation",
+      "section": "1.models",
+      "requirement": "Bei Fehlversuchen Modell oder Reasoning eskalieren",
+      "status": "Tested",
+      "evidence": [
+        "codex.py:choose"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.overrides",
+      "section": "1.models",
+      "requirement": "Manuelle Overrides je Domain, Modul, Task und Worker",
+      "status": "Tested",
+      "evidence": [
+        "codex.py:choose",
+        "state.py:control"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "models.telemetry",
+      "section": "1.models",
+      "requirement": "Modell, Reasoning, Sitzungs-ID, Tokens, Dauer und vorhandene Kosten erfassen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:phase_result,snapshot",
+        "runner.py:Coordinator.invoke",
+        "pilot_usage.py",
+        "test_runner.py",
+        "dashboard.py"
+      ],
+      "limitation": "16/16 Pilot-2-Turns mit Zählern. Pilot 1 hat 47/63 und keine Reasoning-Zähler. Auswertungen zeigen beobachtete Werte und fehlende Beobachtungen.",
+      "gate": "A"
+    },
+    {
+      "id": "models.cost",
+      "section": "1.models",
+      "requirement": "Schätzungen kennzeichnen und Tages-/Gesamtgrenzen berücksichtigen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:budget_block,phase",
+        "runner.py:measure",
+        "test_runner.py"
+      ],
+      "limitation": "Codex verwendet die einstellbare Reserve des gemeldeten Wochenfensters. Lokale Token- und Aufrufgrenzen gelten für Simulation und Trockenlauf. Geldgrenzen verwenden konfigurierbare Schätzungen, die Abrechnung erfolgt beim Anbieter.",
+      "gate": "A"
+    },
+    {
+      "id": "models.review",
+      "section": "1.models",
+      "requirement": "Review und Implementierung getrennt routen",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:Coordinator.route,inferred_routing"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.record",
+      "section": "2.decisions",
+      "requirement": "Stabile ID, Domain, Modul, Tasks, Beschreibung, Frage, Optionen, Empfehlung, Begründung, Evidenz, Auswirkungen, Priorität und Status",
+      "status": "Verified",
+      "evidence": [
+        "state.py:block,snapshot",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 hat Entscheidung D-be6a4ea9cf1430e0 mit Antwortverlauf und revisionsgebundener Tenant-Spezifikation überprüft.",
+      "gate": "A"
+    },
+    {
+      "id": "decisions.ui",
+      "section": "2.decisions",
+      "requirement": "Auswahl, Freitext, Rückfrage, Ablehnung, erneute Untersuchung und Korrektur im Web",
+      "status": "Tested",
+      "evidence": [
+        "dashboard.py",
+        "state.py:decision",
+        "test_runner.py"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.history",
+      "section": "2.decisions",
+      "requirement": "Historie und Anzahl blockierter Pakete sichtbar",
+      "status": "Tested",
+      "evidence": [
+        "state.py:snapshot",
+        "dashboard.py"
+      ],
+      "limitation": "Der Verlauf und die transitiv betroffenen Pakete sind sichtbar. Die Zahl zählt offene betroffene Pakete, auch wenn sie zusätzlich auf andere Voraussetzungen warten.",
+      "gate": "A"
+    },
+    {
+      "id": "decisions.persist",
+      "section": "2.decisions",
+      "requirement": "Freigegebene Antworten und versionierte Spezifikationsrevisionen persistent erfassen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:decision,decisions_specs"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.openspec",
+      "section": "2.decisions",
+      "requirement": "Betroffene OpenSpec-Anforderungen aktualisieren",
+      "status": "Implemented",
+      "evidence": [
+        "state.py:specification_revisions",
+        "runner.py:Git.require_spec_and_tests"
+      ],
+      "limitation": "Freigegebene Antworten erzeugen revisionsgebundene Spezifikationsentwürfe. Der Kandidat muss die ID in OpenSpec belegen. Die passende fachliche Änderung bleibt Gegenstand von Implementierung und Review.",
+      "gate": "A"
+    },
+    {
+      "id": "decisions.impact",
+      "section": "2.decisions",
+      "requirement": "Betroffene und bereits implementierte Arbeit bestimmen, Abhängigkeiten neu prüfen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:decision,snapshot"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.retest",
+      "section": "2.decisions",
+      "requirement": "Wiederfreigabe und Korrektur-/Regressionstests einplanen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:decision,repair_task"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.dedupe",
+      "section": "2.decisions",
+      "requirement": "Identische beantwortete Frage bei gleicher Evidenz nicht erneut eröffnen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:block",
+        "test_runner.py"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "decisions.webhooks",
+      "section": "2.decisions",
+      "requirement": "Optionale n8n- und Mattermost-Benachrichtigungen",
+      "status": "Implemented",
+      "evidence": [
+        "runner.py:webhook,notify"
+      ],
+      "limitation": "Optionale HTTPS-Adapter für n8n und Mattermost sind vorhanden. Diese Abnahme hat keine autorisierten Testreceiver oder Zustellbelege. Fehlversuche werden protokolliert.",
+      "gate": "A"
+    },
+    {
+      "id": "coverage.scope",
+      "section": "3.coverage",
+      "requirement": "Vollständiges Standardsystem außer proprietärem Plugin-System",
+      "status": "Implemented",
+      "evidence": [
+        "planning.py:import_plan",
+        "README.md"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "coverage.db",
+      "section": "3.coverage",
+      "requirement": "Tabellen und Spaltenpositionsmetadaten",
+      "status": "Verified",
+      "evidence": [
+        "planning.py:import_plan"
+      ],
+      "limitation": "919 Tabellen. Der geprüfte Plan nennt 7.496 Positionen, 7.446 sind mit importierten Positionsprofilen hinterlegt. Die Differenz von 50 Positionen an 42 anonymisierten Tabellen bleibt offen.",
+      "gate": "B"
+    },
+    {
+      "id": "coverage.api",
+      "section": "3.coverage",
+      "requirement": "Öffentliche REST-Operationen mit Herkunft und Status",
+      "status": "Verified",
+      "evidence": [
+        "planning.py:import_plan"
+      ],
+      "limitation": "1.922 öffentliche Operationen sind inventarisiert, davon 49 als proprietär ausgeschlossen. Import bestätigt die Inventarisierung, keine Laufzeitparität.",
+      "gate": "B"
+    },
+    {
+      "id": "coverage.functions",
+      "section": "3.coverage",
+      "requirement": "Handbuchfunktionen und Einstellungsseiten",
+      "status": "Implemented",
+      "evidence": [
+        "planning.py:import_plan"
+      ],
+      "limitation": null,
+      "gate": "B"
+    },
+    {
+      "id": "coverage.menu",
+      "section": "3.coverage",
+      "requirement": "Menüstrukturen und beobachtete interne Interfaces als getrennte Evidenz",
+      "status": "Blocked",
+      "evidence": [
+        "state.py:record_observations",
+        "planning.py:import_plan"
+      ],
+      "limitation": "Der Import bereinigter Beobachtungen ist implementiert. Für authentifizierte Menü- und interne Schnittstellen fehlen freigegebene Beobachtungen.",
+      "gate": "B"
+    },
+    {
+      "id": "coverage.process",
+      "section": "3.coverage",
+      "requirement": "Geschäftsprozesse und Szenarien",
+      "status": "Implemented",
+      "evidence": [
+        "planning.py:import_plan",
+        "state.py:record_observations"
+      ],
+      "limitation": null,
+      "gate": "B"
+    },
+    {
+      "id": "coverage.states",
+      "section": "3.coverage",
+      "requirement": "Discovered, Analyzed, Specified, Implemented, Tested, Verified, Blocked, Unknown und Explicitly Out of Scope",
+      "status": "Tested",
+      "evidence": [
+        "state.py:COVERAGE",
+        "state.py:apply_module_readiness,complete_promotion",
+        "test_runner.py",
+        "validation.md"
+      ],
+      "limitation": "Tested und Verified bleiben getrennt. Paketbezogene Fachsperren, Coverage und Prüferbeleg werden dauerhaft gespeichert.",
+      "gate": "A"
+    },
+    {
+      "id": "coverage.parity",
+      "section": "3.coverage",
+      "requirement": "Teststatus und belegte Verifikation getrennt vom Code",
+      "status": "Tested",
+      "evidence": [
+        "state.py:complete",
+        "runner.py:verification_proofs,integrate",
+        "validation.md"
+      ],
+      "limitation": "Fünf native Routen sind mit ausgeführten Szenarien und referenzierten lesenden Provider-Belegen verknüpft. Native Tests, beobachtete Struktur und fachliche Provider-Parität haben eigene Nachweise.",
+      "gate": "B"
+    },
+    {
+      "id": "coverage.periodic",
+      "section": "3.coverage",
+      "requirement": "Regelmäßige unabhängige Vollständigkeitsprüfung",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:periodic,handle",
+        "planning.py:bundle",
+        "test_runner.py"
+      ],
+      "limitation": "Getestete Registerrotation und separate Review-Session. Vollständigkeit außerhalb verfügbarer Quellen und ein Live-Langlauf stehen aus.",
+      "gate": "A"
+    },
+    {
+      "id": "coverage.planupdate",
+      "section": "3.coverage",
+      "requirement": "Entdeckungen in effektiven Masterplan und Graph aufnehmen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:plan",
+        "__main__.py:export-plan"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "coverage.unknown",
+      "section": "3.coverage",
+      "requirement": "Nicht zugängliche oder nicht verifizierte Bereiche ausdrücklich markieren",
+      "status": "Verified",
+      "evidence": [
+        "planning.py:import_plan",
+        "state.py:initialize",
+        "test_runner.py"
+      ],
+      "limitation": "Alle 553 geplanten Unknowns sind erfasst. Menü und interne API bleiben ohne bereinigte Beobachtungen Unknown.",
+      "gate": "B"
+    },
+    {
+      "id": "context.layers",
+      "section": "4.context",
+      "requirement": "Global, Domain, Modul und Task",
+      "status": "Tested",
+      "evidence": [
+        "planning.py:bundle"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "context.compact",
+      "section": "4.context",
+      "requirement": "Aufgabenbezogene Quellen, Artefakte und Begrenzung",
+      "status": "Tested",
+      "evidence": [
+        "planning.py:bundle,git_paths",
+        "runner.py:Coordinator.analyze",
+        "validation.md"
+      ],
+      "limitation": "Zwölf vergleichbare Bundle-Größen sanken durch referenzierte Guidance von 225.235 auf 179.651 Bytes. Die Messung betrifft serialisierten Kontext.",
+      "gate": "A"
+    },
+    {
+      "id": "context.persistence",
+      "section": "4.context",
+      "requirement": "Wiederverwendbare Erkenntnisse, Fingerabdrücke und Invalidierung",
+      "status": "Tested",
+      "evidence": [
+        "state.py:context_cache,specification_revisions",
+        "planning.py:bundle"
+      ],
+      "limitation": "Revisionen berücksichtigen Git-Basis, Paketfakten und Entscheidungen. Eine geänderte externe Planbasis erfordert eine Betreiberentscheidung.",
+      "gate": "A"
+    },
+    {
+      "id": "planning.new",
+      "section": "5.planning",
+      "requirement": "Neue Module und Funktionen belegt ergänzen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:plan"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.graph",
+      "section": "5.planning",
+      "requirement": "Abhängigkeiten dynamisch und azyklisch aktualisieren",
+      "status": "Tested",
+      "evidence": [
+        "state.py:plan,waves"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.split",
+      "section": "5.planning",
+      "requirement": "Große Aufgaben erkennen und durch begrenzte Teilpakete aufteilen",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:Coordinator.handle",
+        "state.py:plan"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.failures",
+      "section": "5.planning",
+      "requirement": "Fehlerhafte Arbeit wieder, anders oder als Bugfix einplanen",
+      "status": "Implemented",
+      "evidence": [
+        "state.py:fail,integration_failure,repair_task"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.priorities",
+      "section": "5.planning",
+      "requirement": "Priorität ändern und kritische Pfade berücksichtigen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:claim,control"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.dedupe",
+      "section": "5.planning",
+      "requirement": "Doppelarbeit auf Schlüssel- und Anforderungsbasis verhindern",
+      "status": "Tested",
+      "evidence": [
+        "state.py:initialize,plan"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.impact",
+      "section": "5.planning",
+      "requirement": "Geänderte Spezifikationen auf betroffene Implementierung abbilden",
+      "status": "Tested",
+      "evidence": [
+        "state.py:decision,record_observations",
+        "planning.py:bundle"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "planning.approval",
+      "section": "5.planning",
+      "requirement": "Architektur und bindenden Scope nur menschlich ändern",
+      "status": "Tested",
+      "evidence": [
+        "state.py:plan,control",
+        "dashboard.py",
+        "test_runner.py",
+        "test_dashboard.py"
+      ],
+      "limitation": "Neue Modul- oder Domain-Owner bleiben bis zur Freigabe in Wartestellung. Deklarierte Scope- und Architekturänderungen werden abgelehnt. Semantische Grenzfälle im Text bleiben beim Reviewer.",
+      "gate": "A"
+    },
+    {
+      "id": "improve.analysis",
+      "section": "6.improvement",
+      "requirement": "Wiederkehrende Fehler, Review-Probleme und unnötige Tokens analysieren",
+      "status": "Implemented",
+      "evidence": [
+        "__main__.py:improvement",
+        "state.py:snapshot"
+      ],
+      "limitation": "Berücksichtigt persistente fehlgeschlagene oder abgelehnte Phasen und ihre gemeldeten Tokens. Ein vermeidbarer Anteil und ein Vergleich mit Alternativen erfordern einen kontrollierten Versuch.",
+      "gate": "A"
+    },
+    {
+      "id": "improve.proposals",
+      "section": "6.improvement",
+      "requirement": "Verbesserungen für Skills, Prompts und Regeln vorschlagen",
+      "status": "Implemented",
+      "evidence": [
+        "__main__.py:improvement"
+      ],
+      "limitation": "Messbare Fehlermuster führen zu konkreten Experimenten für Skills, Prompts und Parameter. Automatisierte Versuchsausführung und Übernahme sind separat offen.",
+      "gate": "A"
+    },
+    {
+      "id": "improve.versioning",
+      "section": "6.improvement",
+      "requirement": "Skills versionieren",
+      "status": "Implemented",
+      "evidence": [
+        ".agents/skills",
+        "README.md"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "improve.isolated",
+      "section": "6.improvement",
+      "requirement": "Änderungen isoliert prüfen und nur nach freigegebenen Gates übernehmen",
+      "status": "Missing",
+      "evidence": [
+        "test_runner.py",
+        "README.md",
+        "../.github/workflows/orchestrator.yml"
+      ],
+      "limitation": "Simulator, Worktrees und unabhängige Gates stehen für manuelle Experimente bereit. Eine eigenständige experimentelle Skill-Bewertung und kontrollierte Übernahme fehlt.",
+      "gate": "A"
+    },
+    {
+      "id": "improve.protection",
+      "section": "6.improvement",
+      "requirement": "Keine autonome Abschwächung von Sicherheit, Freigabe, Qualität und Kosten",
+      "status": "Implemented",
+      "evidence": [
+        "runner.py:Git.check_diff",
+        "config.example.json"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.bounded",
+      "section": "7.recovery",
+      "requirement": "Begrenzte Retries, Fehlerklassifikation, identische Fehler und Circuit Breaker",
+      "status": "Tested",
+      "evidence": [
+        "state.py:fail",
+        "codex.py:_error_type"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.escalation",
+      "section": "7.recovery",
+      "requirement": "Modell-Eskalation nach Fehlversuch",
+      "status": "Tested",
+      "evidence": [
+        "codex.py:choose",
+        "runner.py:inferred_routing"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.bugfix",
+      "section": "7.recovery",
+      "requirement": "Automatische Bugfix- und Reverify-Pakete planen",
+      "status": "Implemented",
+      "evidence": [
+        "state.py:integration_failure,repair_task,control"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.dependencies",
+      "section": "7.recovery",
+      "requirement": "Kaputte oder zyklische Abhängigkeiten erkennen, nicht freigeben",
+      "status": "Tested",
+      "evidence": [
+        "state.py:waves,claim,snapshot"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.integration",
+      "section": "7.recovery",
+      "requirement": "Fehlgeschlagene Integration verwerfen und Git/Status konsistent wiederherstellen",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:integrate",
+        "state.py:promote,recover_promotion"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "recovery.regression",
+      "section": "7.recovery",
+      "requirement": "Regression erkennen und abhängige Funktion erneut prüfen",
+      "status": "Tested",
+      "evidence": [
+        "release_gate.py",
+        "state.py:control,decision",
+        "test_runner.py"
+      ],
+      "limitation": "Integrations-Gates erkennen aktuelle Regressionen. Deklarierte Befunde planen die transitiv betroffenen Pakete neu. Externe Betriebsregressionen müssen als reproduzierbarer Befund gemeldet werden.",
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.auth",
+      "section": "8.dashboard",
+      "requirement": "Eigenständige geschützte Weboberfläche mit expliziter LAN-Option",
+      "status": "Verified",
+      "evidence": [
+        "dashboard.py",
+        "test_dashboard.py",
+        "deployment/erp-orchestrator-dashboard.service",
+        "validation.md"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.overview",
+      "section": "8.dashboard",
+      "requirement": "Fortschritt je Domain und Modul, aktive Worker, Warteschlange, Blocker, Tests und Coverage",
+      "status": "Verified",
+      "evidence": [
+        "dashboard.py",
+        "state.py:snapshot"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.workers",
+      "section": "8.dashboard",
+      "requirement": "Worker-Zahl, Pause/Stop, Modelländerung, sichere Logs, Laufzeit und Ressourcen",
+      "status": "Implemented",
+      "evidence": [
+        "dashboard.py",
+        "state.py:control,snapshot",
+        "codex.py:run_worker"
+      ],
+      "limitation": "Ergebniszusammenfassungen und Codex-Prozessmetriken sind verfügbar. Unterprozesse und ungefilterte Ausgaben werden nicht bilanziert.",
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.tasks",
+      "section": "8.dashboard",
+      "requirement": "Abhängigkeiten visualisieren, priorisieren, pausieren und erneut starten, Details und Git-Refs",
+      "status": "Tested",
+      "evidence": [
+        "dashboard.py",
+        "state.py:control,snapshot"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.decisions",
+      "section": "8.dashboard",
+      "requirement": "Decision Center mit Optionen, Verlauf, Korrektur und Auswirkungen",
+      "status": "Implemented",
+      "evidence": [
+        "dashboard.py",
+        "state.py:decision"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.cost",
+      "section": "8.dashboard",
+      "requirement": "Modell- und Modulverbrauch, Laufzeiten, Schätzwerte, Grenzen, Warnungen",
+      "status": "Tested",
+      "evidence": [
+        "state.py:snapshot",
+        "dashboard.py"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "dashboard.system",
+      "section": "8.dashboard",
+      "requirement": "Start, Pause, Graceful Stop, Resume, Dry Run, Pilot, Backup und Restore",
+      "status": "Tested",
+      "evidence": [
+        "dashboard.py",
+        "state.py:control,backup,restore"
+      ],
+      "limitation": "Steuert einen separat laufenden Koordinator über die Queue. Die installierte Instanz verwendet Simulationskonfiguration zur Projektansicht. Live-Prozesse benötigen dieselbe explizite Konfiguration.",
+      "gate": "A"
+    },
+    {
+      "id": "migration.history",
+      "section": "9.migration",
+      "requirement": "Strategie für historische Daten, IDs und Referenzen",
+      "status": "Implemented",
+      "evidence": [
+        "migration-strategy.md"
+      ],
+      "limitation": null,
+      "gate": "C"
+    },
+    {
+      "id": "migration.replay",
+      "section": "9.migration",
+      "requirement": "Integrität, wiederholbare und inkrementelle Migration",
+      "status": "Implemented",
+      "evidence": [
+        "migration-strategy.md"
+      ],
+      "limitation": null,
+      "gate": "C"
+    },
+    {
+      "id": "migration.reconcile",
+      "section": "9.migration",
+      "requirement": "Mengen, Summen, Stichproben und automatische Validierung",
+      "status": "Implemented",
+      "evidence": [
+        "migration-strategy.md"
+      ],
+      "limitation": null,
+      "gate": "C"
+    },
+    {
+      "id": "migration.integrations",
+      "section": "9.migration",
+      "requirement": "Kompatibilität bestehender Verbraucher",
+      "status": "Implemented",
+      "evidence": [
+        "migration-strategy.md",
+        "planning.py:SKILLS"
+      ],
+      "limitation": null,
+      "gate": "C"
+    },
+    {
+      "id": "migration.continuous",
+      "section": "9.migration",
+      "requirement": "Modulübergreifende Abnahme in Integrations-Gates",
+      "status": "Implemented",
+      "evidence": [
+        "release_gate.py",
+        "gate-smoke.php"
+      ],
+      "limitation": "Das Foundation-Gate prüft HTTP, MariaDB, Redis und einen getrennten Worker. Modulübergreifende ERP-Geschäftsprozesse folgen mit den fachlichen Paketen.",
+      "gate": "C"
+    },
+    {
+      "id": "security.tenant",
+      "section": "10.security",
+      "requirement": "Mandanten- und Berechtigungsgrenzen früh prüfen",
+      "status": "Verified",
+      "evidence": [
+        "release_gate.py",
+        "gate-smoke.php",
+        "../tests/Feature/ReferenceApiTest.php"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "security.secrets",
+      "section": "10.security",
+      "requirement": "Secret Scanning vor Integration und bei Release-Prüfung",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:Git.check_diff",
+        "security.py:audit"
+      ],
+      "limitation": "Kandidatenprüfung lehnt passende Inhalte ab und berücksichtigt beide Seiten einer Umbenennung. Der Release-Scan meldet Treffer zur Zuordnung.",
+      "gate": "A"
+    },
+    {
+      "id": "security.dependencies",
+      "section": "10.security",
+      "requirement": "Dependency Scanning für PHP und npm",
+      "status": "Verified",
+      "evidence": [
+        "security.py:audit"
+      ],
+      "limitation": "Composer- und npm-Audit liefen am Audittag ohne gemeldete Advisories. Der Befund gilt für diesen Prüflauf.",
+      "gate": "A"
+    },
+    {
+      "id": "security.pii",
+      "section": "10.security",
+      "requirement": "Personenbezogene Daten und private Evidenz prüfen",
+      "status": "Implemented",
+      "evidence": [
+        "security.py:audit",
+        "planning.py:bundle"
+      ],
+      "limitation": "Pattern-Scans sind keine vollständige PII- oder Provenienzprüfung. Freigabe bleibt menschlich.",
+      "gate": "A"
+    },
+    {
+      "id": "security.license",
+      "section": "10.security",
+      "requirement": "Lizenzbestand erfassen und Unbekannte zur Prüfung vorlegen",
+      "status": "Implemented",
+      "evidence": [
+        "security.py:audit"
+      ],
+      "limitation": "Die Lockfiles lieferten keine automatisch offenen Lizenzen. SPDX-Ausdrücke und Herkunft übernommener Inhalte brauchen eine unabhängige Release-Prüfung.",
+      "gate": "C"
+    },
+    {
+      "id": "security.build",
+      "section": "10.security",
+      "requirement": "Reproduzierbare Lockfiles und isolierter Build/Test",
+      "status": "Tested",
+      "evidence": [
+        "release_gate.py",
+        "../composer.lock",
+        "../package-lock.json",
+        "test_github_gates.py"
+      ],
+      "limitation": "Die aktuell verwendeten Basisimages und CI-Aktionen sind gepinnt. Die Produktionslieferkette ist separat abzunehmen.",
+      "gate": "A"
+    },
+    {
+      "id": "security.audit",
+      "section": "10.security",
+      "requirement": "Dauerhaftes Audit zu Zustandsänderung und Gate-Ergebnis",
+      "status": "Tested",
+      "evidence": [
+        "state.py:event,phase_result"
+      ],
+      "limitation": "SQLite protokolliert Zustands- und Gate-Ereignisse. Zugriff erfolgt über einen gemeinsamen Betreiberaccount. Personenbezogene Operator-Zuordnung und manipulationssichere externe Ablage fehlen.",
+      "gate": "A"
+    },
+    {
+      "id": "security.ci",
+      "section": "10.security",
+      "requirement": "Verbindliche CI- und unabhängige Review-Gates",
+      "status": "Tested",
+      "evidence": [
+        "../.github/workflows/orchestrator.yml",
+        "runner.py:Coordinator.handle",
+        "test_github_gates.py",
+        "validation.md"
+      ],
+      "limitation": "Drei lokale Gate-Definitionen und der echte Docker-Negativfall sind belegt. GitHub meldet ein privates Repository ohne Branches.",
+      "gate": "A"
+    },
+    {
+      "id": "security.oss",
+      "section": "10.security",
+      "requirement": "Veröffentlichung ohne vertrauliche und unzulässig übernommene Inhalte prüfen",
+      "status": "Blocked",
+      "evidence": [
+        "security.py:audit",
+        "README.md"
+      ],
+      "limitation": "Menschliche Prüfung von Herkunft, Lizenzen, Datenschutz und Freigabe erforderlich. Kein automatischer Push oder Release.",
+      "gate": "C"
+    },
+    {
+      "id": "final.independent",
+      "section": "final",
+      "requirement": "Eigenständige Gegenprüfung der Implementierung gegen Anforderungen",
+      "status": "Verified",
+      "evidence": [
+        "validation.md",
+        "requirements-coverage.json"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "final.matrix",
+      "section": "final",
+      "requirement": "Maschinenlesbare Requirements Coverage Matrix mit offenen Fähigkeiten",
+      "status": "Verified",
+      "evidence": [
+        "requirements-coverage.json"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "final.tests",
+      "section": "final",
+      "requirement": "Automatisierte Prüfung vor autonomer ERP-Freigabe",
+      "status": "Verified",
+      "evidence": [
+        "__main__.py:demo",
+        "../.github/workflows/orchestrator.yml"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "final.rollout",
+      "section": "final",
+      "requirement": "Kein autonomer ERP-Produktivlauf bei Erstellung",
+      "status": "Verified",
+      "evidence": [
+        "config.example.json",
+        "README.md"
+      ],
+      "limitation": null,
+      "gate": "A"
+    },
+    {
+      "id": "skills.phase-sequence",
+      "section": "original",
+      "requirement": "Recherchierte Paketbefunde separat erfassen und in Implementierung und Review verwenden",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:execution_profile,Coordinator.handle",
+        "planning.py:bundle",
+        "test_runner.py"
+      ],
+      "limitation": "Routine und ausdrücklich freigegebene Standard-Pakete können Evidenzanalyse bei vollständigem Vertrag und offenen Befunden gleich null einsparen. Kandidaten- und Integrationsgates und unabhängige Reviews bleiben bestehen.",
+      "gate": "A"
+    },
+    {
+      "id": "skills.frontend-gate",
+      "section": "original",
+      "requirement": "Frontend-Pakete in einem eigenen Repository bearbeiten und mit einem Frontend-Gate abnehmen",
+      "status": "Missing",
+      "evidence": [
+        "planning.py:import_plan",
+        "runner.py:handle",
+        ".agents/skills/erp-frontend-implementation/SKILL.md"
+      ],
+      "limitation": "Es gibt einen Frontend-Skill, aber keinen Checkout- und Abnahmepfad für ein separates Frontend. Der Backend-Koordinator blockiert Frontend-Pakete.",
+      "gate": "B"
+    },
+    {
+      "id": "exec.live-pilot",
+      "section": "original",
+      "requirement": "Reale Ende-zu-Ende-Ausführung eines freigegebenen Pakets mit Worker und unabhängigem Review belegen",
+      "status": "Verified",
+      "evidence": [
+        "README.md",
+        "codex.py:run_worker",
+        "validation.md"
+      ],
+      "limitation": "Pilot 2 integrierte drei benannte Pakete seriell nach lokalen Gates. Die Gesamtqueue blieb gestoppt.",
+      "gate": "A"
+    },
+    {
+      "id": "models.provider-quota",
+      "section": "1.models",
+      "requirement": "Verfügbares Anbieter-Kontingent und Rücksetzzeit ausweisen und berücksichtigen",
+      "status": "Verified",
+      "evidence": [
+        "codex.py:provider_limits",
+        "state.py:record_provider_limits,phase",
+        "dashboard.py",
+        "test_codex.py",
+        "test_runner.py"
+      ],
+      "limitation": "Der installierte App-Server lieferte ein reales allgemeines Codex-Kontingentfenster. Zusatzkontingente, Tarife und Rechnungsdaten sind nicht Bestandteil dieses Nachweises.",
+      "gate": "A"
+    },
+    {
+      "id": "decisions.webhook-live",
+      "section": "2.decisions",
+      "requirement": "Optionale Webhooks mit autorisierten n8n- und Mattermost-Zielen praktisch prüfen",
+      "status": "Blocked",
+      "evidence": [
+        "runner.py:webhook,notify",
+        "README.md"
+      ],
+      "limitation": "Ohne freigegebene Ziele wurde keine Nachricht ausgelöst. Die Zustellung besitzt derzeit keinen persistenten Wiederholungsversuch.",
+      "gate": "A"
+    },
+    {
+      "id": "coverage.position-evidence",
+      "section": "3.coverage",
+      "requirement": "Fehlende Positionsdetails aus den anonymisierten Tabellen belegen",
+      "status": "Unknown",
+      "evidence": [
+        "planning.py:import_plan",
+        "README.md",
+        "validation.md"
+      ],
+      "limitation": "50 Detailpositionen in 42 Tabellen bleiben ohne belastbare Zuordnung. Modulspezifische Unknowns behalten ihren Besitzer.",
+      "gate": "B"
+    },
+    {
+      "id": "security.github-gates",
+      "section": "10.security",
+      "requirement": "Verbindliche GitHub-Checks und Branch-Regeln belegen",
+      "status": "Blocked",
+      "evidence": [
+        "../.github/erp-branch-ruleset.json",
+        "../.github/workflows/orchestrator.yml",
+        "../.github/workflows/foundation.yml",
+        "test_github_gates.py",
+        "README.md",
+        "validation.md"
+      ],
+      "limitation": "Das GitHub-Ziel meldet null Branches. Der Konto-Inhaber hat Adminrechte, der Connector bietet keine Ruleset-Administration. Aktive Regeln, Pflichtchecks und verweigerter beziehungsweise freigegebener PR fehlen.",
+      "gate": "A"
+    },
+    {
+      "id": "security.immutable-build",
+      "section": "10.security",
+      "requirement": "Build-Abhängigkeiten einschließlich Laufzeitimages unveränderlich reproduzieren",
+      "status": "Tested",
+      "evidence": [
+        "Dockerfile",
+        "compose.yaml",
+        "release_gate.py",
+        "test_github_gates.py"
+      ],
+      "limitation": "Basis- und Gate-Images sind per Digest, CI-Checkout per Commit fixiert. Der lokale Release-Lauf verwendet eine feste Foundation-Image-ID. Der Produktionsbuild, die Apt-Auflösung und deren Lieferkettenfreigabe sind gesondert abzunehmen.",
+      "gate": "A"
+    },
+    {
+      "id": "security.release-gate-runtime",
+      "section": "10.security",
+      "requirement": "Isolierte Gate-Ausführung einschließlich bestandenem Lauf eines separaten Redis-Workers",
+      "status": "Verified",
+      "evidence": [
+        "release_gate.py",
+        "gate-smoke.php",
+        "validation.md"
+      ],
+      "limitation": "Das integrierte Remediation-Gate umfasst 20 bestandene Testdateien, MariaDB, OpenAPI und OpenSpec sowie eine HTTP-API mit getrenntem Redis-Worker.",
+      "gate": "A"
+    },
+    {
+      "id": "pilot.geo-rollback",
+      "section": "10.security",
+      "requirement": "Geo-Zielzustand nach Rollback, Reapply und Replay wiederherstellen",
+      "status": "Tested",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "Die Remediation und Pilot 2 belegen die Korrektur mit beiden Datenbanken. Die ursprüngliche Integrationsreferenz enthält sie weiterhin nicht.",
+      "gate": "B"
+    },
+    {
+      "id": "pilot.native-scope",
+      "section": "4.context",
+      "requirement": "Pilot-Routen entsprechen den im Masterplan freigegebenen nativen Operationen",
+      "status": "Tested",
+      "evidence": [
+        "runner.py:Git.require_native_api_scope",
+        "../openapi/v1.json",
+        "validation.md"
+      ],
+      "limitation": "Geo- und VAT-GETs sind auf dem zweiten Pilot-Tree getestet. Die Gesamtqueue steht auf der älteren Basis, auf der Geo-Abnahme und Import-Audit-Korrektur fehlen.",
+      "gate": "B"
+    },
+    {
+      "id": "pilot.import-audit",
+      "section": "10.security",
+      "requirement": "Settings-Historienimporte besitzen eine nachvollziehbare Auditspur",
+      "status": "Tested",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "Geo, Tenant und VAT speichern auf der Pilotbasis korrelierte Audits und Importfortschritt. Die gesonderte Übernahme in die Gesamtqueue steht aus.",
+      "gate": "B"
+    },
+    {
+      "id": "pilot.provider-behavior",
+      "section": "3.coverage",
+      "requirement": "Historische Feldsemantik und Originalverhalten für Settings an autorisierter Provider-Evidenz fachlich abnehmen",
+      "status": "Blocked",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "Fünf positive Read-only-Proben und 277 belegte Länderzuordnungen. Fehler, Rechte, Konflikte, historische Zeiten, vollständige Pagination und verlustfreie Projektion sind offen.",
+      "gate": "B"
+    },
+    {
+      "id": "pilot.bulk-reconciliation",
+      "section": "9.migration",
+      "requirement": "Gestreamten synthetischen Mengen- und Summenabgleich mit Unterbrechung und Replay prüfen",
+      "status": "Tested",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "2.000 synthetische Zeilen. Weitere autorisierte Dump-Varianten und produktionsnahe Laufzeiten bleiben unter U-BULK offen.",
+      "gate": "B"
+    },
+    {
+      "id": "pilot.routine-comparison",
+      "section": "1.models",
+      "requirement": "Mindestens ein risikoarmes natives CRUD-Paket mit dem Routine- und Standardmodell real vergleichen",
+      "status": "Verified",
+      "evidence": [
+        "validation.md",
+        "runner.py:execution_profile",
+        "test_runner.py"
+      ],
+      "limitation": "Zwei isolierte Paarvergleiche. Der abschließende Vergleich prüft sechs gemeinsame HTTP-Szenarien auf SQLite und MariaDB. Übertragung auf andere Pakete und abgerechnete Kosten bleiben offen.",
+      "gate": "A"
+    },
+    {
+      "id": "exec.review-commit",
+      "section": "readiness",
+      "requirement": "Unabhängige Review-Freigabe an Testkandidat, Sitzung und Commit binden",
+      "status": "Tested",
+      "evidence": [
+        "state.py",
+        "runner.py",
+        "test_runner.py",
+        "validation.md"
+      ],
+      "limitation": "Strukturfehler optionaler Coverage blockieren die Hochstufung, die unabhängige Freigabe und das nachfolgende Gate bleiben bindend. Neue Validierung ist regressionsgeprüft.",
+      "gate": "A"
+    },
+    {
+      "id": "exec.integration-negativetest",
+      "section": "readiness",
+      "requirement": "Fehlgeschlagenes Integrationsgate verhindert Ref-Update und abhängige Vergabe",
+      "status": "Verified",
+      "evidence": [
+        "runner.py",
+        "state.py",
+        "validation.md"
+      ],
+      "limitation": "Echter lokaler Docker-Negativtest mit bestehendem Pilot-Tree und separater Queue. Der Remote-Negativnachweis bleibt offen.",
+      "gate": "A"
+    },
+    {
+      "id": "security.repo-bootstrap",
+      "section": "readiness",
+      "requirement": "Geprüfte Quellen und Admin-/Reviewer-Rollen für privates Entwicklungsrepository freigeben",
+      "status": "Blocked",
+      "evidence": [
+        "security.py",
+        "README.md",
+        "validation.md"
+      ],
+      "limitation": "Repository hat keine Branches. Menschliche Herkunfts- und Datenschutzprüfung des Push-Umfangs sowie ein unabhängiger GitHub-Reviewer stehen aus.",
+      "gate": "A"
+    },
+    {
+      "id": "security.github-local-integration",
+      "section": "readiness",
+      "requirement": "Autonome Gesamtintegration an nachgewiesenen GitHub-PR-Pfad koppeln",
+      "status": "Blocked",
+      "evidence": [
+        "runner.py:integrate",
+        "README.md"
+      ],
+      "limitation": "Der laufende Koordinator promotet lokal. Der Positiv- und Negativnachweis des geschützten PR-Pfads und dessen bindende Übernahme in den Vollbetrieb fehlen.",
+      "gate": "A"
+    },
+    {
+      "id": "coverage.function-prerequisites",
+      "section": "readiness",
+      "requirement": "Konsumenten anhand der konkret benötigten verifizierten Funktionen sperren",
+      "status": "Tested",
+      "evidence": [
+        "state.py",
+        "runner.py",
+        "test_runner.py",
+        "validation.md"
+      ],
+      "limitation": "Zusätzliche Funktionskanten der Pilot-Folgepakete benötigen Verified. Unbelegte Provider- und Quellenpakete sind operatorgesperrt.",
+      "gate": "B"
+    },
+    {
+      "id": "module.geo-native",
+      "section": "readiness",
+      "requirement": "Native Geo-Verträge und Replay-Korrektur auf der Gesamtintegrationsbasis abnehmen",
+      "status": "Blocked",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "Auf Pilot-Tree getestet. Zielreferenz und geschützte Übernahme bleiben offen.",
+      "gate": "B"
+    },
+    {
+      "id": "module.vat",
+      "section": "readiness",
+      "requirement": "VAT-Wirksamkeit und Kontierung je benötigter Funktion unabhängig abnehmen",
+      "status": "Tested",
+      "evidence": [
+        "validation.md"
+      ],
+      "limitation": "Native Positiv- und Negativtests vorhanden. Offene historische Regeln, Provider-Parität und Integration der Auditkorrektur bleiben sichtbar.",
+      "gate": "B"
+    },
+    {
+      "id": "production.erp",
+      "section": "readiness",
+      "requirement": "Fachliche, technische und betriebliche Produktionsabnahme des vollständigen ERP",
+      "status": "Blocked",
+      "evidence": [
+        "migration-strategy.md",
+        "validation.md"
+      ],
+      "limitation": "Modulübergreifende Wirkungen, produktionsnahe Migration, Security, Betrieb, Restore, Cutover und Rückfall sind als Gesamtfreigabe offen.",
+      "gate": "C"
+    }
+  ],
+  "release_gates": {
+    "A": {
+      "name": "Orchestrator Readiness",
+      "status": "Blocked",
+      "decision": "NO-GO",
+      "scope": "Backend-Entwicklungsplattform",
+      "required_for_autonomous_development": true,
+      "blocking_requirements": [
+        "security.github-gates",
+        "security.github-local-integration",
+        "security.repo-bootstrap"
+      ]
+    },
+    "B": {
+      "name": "Module Readiness",
+      "status": "Blocked",
+      "scope": "Je Modul und konsumierter Funktion",
+      "required_for_autonomous_development": false,
+      "status_by_module": {
+        "Reference": "Tested",
+        "Core Import": "Tested",
+        "Geo": "Blocked",
+        "Tenant": "Tested",
+        "VAT": "Tested",
+        "PlentyONE-Parität": "Blocked",
+        "Offene Feldpositionen und private Beobachtungen": "Unknown"
+      }
+    },
+    "C": {
+      "name": "ERP Production Readiness",
+      "status": "Blocked",
+      "scope": "Produktiver ERP-Gesamtbetrieb",
+      "required_for_autonomous_development": false
+    }
+  }
+}

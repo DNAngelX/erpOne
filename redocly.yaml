@@ -1,0 +1,9 @@
+extends:
+  - recommended
+apis:
+  foundation:
+    root: openapi/v1.json
+rules:
+  no-server-example.com: error
+  no-unused-components: error
+  operation-4xx-response: off

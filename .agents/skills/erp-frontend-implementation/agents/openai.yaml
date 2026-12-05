@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Frontend Implementation"
+  short_description: "Build ERP UI from the approved API"

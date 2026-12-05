@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Modules\Import\Application;
+
+use App\Foundation\Import\HistoricalRows;
+use App\Modules\Import\Domain\RowLayout;
+use Closure;
+
+final readonly class ImportHistoricalRows implements HistoricalRows
+{
+    public function __construct(private ImportRows $rows) {}
+
+    public function execute(
+        string $sourceSystem,
+        string $table,
+        string $snapshot,
+        callable $readAfter,
+        int $width,
+        Closure $sourceKey,
+        Closure $write,
+        ?Closure $reject = null,
+        ?Closure $rejectedKey = null,
+        bool $trackRepeats = false,
+        ?Closure $rejectNew = null,
+        bool $recoverRejectedKeys = false,
+    ): int {
+        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, $sourceKey), $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys);
+    }
+
+    public function requireParentStreamReady(string $sourceSystem, string $table, string $snapshot, bool $sealIfAbsent = false): void
+    {
+        $this->rows->requireParentStreamReady($sourceSystem, $table, $snapshot, $sealIfAbsent);
+    }
+
+    public function hasConflict(string $sourceSystem, string $table, string $snapshot, string $sourceKey): bool
+    {
+        return $this->rows->hasConflict($sourceSystem, $table, $snapshot, $sourceKey);
+    }
+
+    public function wasAcceptedInSnapshot(string $sourceSystem, string $table, string $snapshot, string $sourceKey): bool
+    {
+        return $this->rows->wasAcceptedInSnapshot($sourceSystem, $table, $snapshot, $sourceKey);
+    }
+}

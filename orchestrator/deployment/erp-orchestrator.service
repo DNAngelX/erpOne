@@ -1,0 +1,24 @@
+[Unit]
+Description=ERP Orchestrator coordinator and Codex worker slots
+Wants=network-online.target
+Requires=erp-orchestrator-foundation.service
+After=network-online.target erp-orchestrator-foundation.service
+PartOf=erp-orchestrator.target
+
+[Service]
+WorkingDirectory=/root/erp-backend
+EnvironmentFile=/etc/erp-orchestrator/runtime.env
+Environment=TMPDIR=/run/erp-orchestrator
+RuntimeDirectory=erp-orchestrator
+RuntimeDirectoryMode=0700
+ExecStart=/usr/bin/python3 -m orchestrator run --wait
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+KillMode=mixed
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/erp-backend/.git /root/.local/state/erp-orchestrator /root/.codex
+InaccessiblePaths=-/root/.local/share/plenty-backup-analysis
+UMask=0077

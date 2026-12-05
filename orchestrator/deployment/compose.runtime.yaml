@@ -1,0 +1,16 @@
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: "10m"
+      max-file: "5"
+
+services:
+  api: *runtime
+  database: *runtime
+  redis: *runtime
+  worker: *runtime
+  scheduler: *runtime
+  database-test: *runtime
+  redis-test: *runtime

@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the ERP Orchestrator queue daily
+PartOf=erp-orchestrator.target
+
+[Timer]
+OnCalendar=daily
+Persistent=true

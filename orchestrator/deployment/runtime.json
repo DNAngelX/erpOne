@@ -1,0 +1,39 @@
+{
+  "backend": "codex",
+  "codex_binary": "/root/.local/bin/codex",
+  "workers": 2,
+  "max_workers": 2,
+  "max_attempts": 3,
+  "circuit_limit": 2,
+  "retry_delay": 10,
+  "rate_cooldown": 90,
+  "phase_idle_seconds": 1800,
+  "pilot_cap": 2,
+  "auto_integrate": false,
+  "erp_enabled": false,
+  "pilot_limits": {"max_turns": 12, "run_seconds": 2700},
+  "limits": {
+    "run_seconds": 3600,
+    "daily_tokens": 300000,
+    "total_tokens": 750000,
+    "reserve_tokens": 65000,
+    "max_turns": 36,
+    "daily_cost": null,
+    "total_cost": null,
+    "reserve_cost": 0
+  },
+  "routing": {
+    "profiles": {
+      "routine": {"model": "gpt-6.2-sol", "effort": "medium"},
+      "standard": {"model": "gpt-6.2-sol", "effort": "medium"},
+      "complex": {"model": "gpt-6.2-sol", "effort": "high"},
+      "critical": {
+        "model": "gpt-6.2-astra",
+        "effort": "high",
+        "fallbacks": [
+          {"model": "gpt-6.2-astra", "effort": "xhigh"}
+        ]
+      }
+    }
+  }
+}

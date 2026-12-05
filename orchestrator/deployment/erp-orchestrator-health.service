@@ -1,0 +1,12 @@
+[Unit]
+Description=ERP runtime and persistent state health check
+PartOf=erp-orchestrator.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/erp-backend
+EnvironmentFile=/etc/erp-orchestrator/runtime.env
+EnvironmentFile=/etc/erp-orchestrator/dashboard.env
+ExecStart=/usr/bin/python3 -m orchestrator.deployment.health
+TimeoutStartSec=90
+UMask=0077

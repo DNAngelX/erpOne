@@ -1,0 +1,36 @@
+name: ERP Foundation
+on:
+  push:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    name: ERP contract gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: docker compose run --rm tooling
+
+  foundation:
+    name: ERP foundation gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose run --build --rm tests
+      - name: SQLite regressions and API contracts
+        run: docker compose run --rm -e DB_CONNECTION=sqlite -e DB_DATABASE=:memory: -e FOUNDATION_VERIFY_REDIS=0 tests vendor/bin/pest
+      - run: docker compose up --wait api worker scheduler
+      - run: python3 tests/smoke.py
+      - if: failure()
+        run: docker compose logs --no-color database-test migrate api worker scheduler
+      - if: always()
+        run: docker compose --profile test down --remove-orphans

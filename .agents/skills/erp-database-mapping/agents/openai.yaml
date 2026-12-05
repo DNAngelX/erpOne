@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Database Mapping"
+  short_description: "Map backup entities and import boundaries"

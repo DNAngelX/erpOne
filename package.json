@@ -1,0 +1,17 @@
+{
+  "name": "erp-backend",
+  "private": true,
+  "scripts": {
+    "spec": "openspec",
+    "lint:api": "redocly lint openapi/v1.json"
+  },
+  "devDependencies": {
+    "@fission-ai/openspec": "2.3.0",
+    "@redocly/cli": "2.87.0"
+  },
+  "overrides": {
+    "skills": {
+      "tar": "8.1.2"
+    }
+  }
+}

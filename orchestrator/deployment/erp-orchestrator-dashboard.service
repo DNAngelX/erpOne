@@ -1,0 +1,24 @@
+[Unit]
+Description=ERP Orchestrator Dashboard
+Wants=network-online.target
+After=network-online.target
+PartOf=erp-orchestrator.target
+
+[Service]
+WorkingDirectory=/root/erp-backend
+EnvironmentFile=/etc/erp-orchestrator/runtime.env
+EnvironmentFile=/etc/erp-orchestrator/dashboard.env
+ExecStart=/usr/bin/python3 -m orchestrator dashboard --host ${ERP_ORCHESTRATOR_LAN_IP} --port 8090 --tls-cert /etc/erp-orchestrator/dashboard.crt --tls-key /etc/erp-orchestrator/dashboard.key
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/root/.local/state/erp-orchestrator
+InaccessiblePaths=-/root/.local/share/plenty-backup-analysis
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

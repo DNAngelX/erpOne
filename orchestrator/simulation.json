@@ -1,0 +1,8 @@
+{
+  "tasks": [
+    {"id":"fixture.schema","module":"sample","domain":"sample","priority":0,"dependencies":[],"requirements":["Create an isolated source contract fixture."],"acceptance":["Gate validates the committed fixture."]},
+    {"id":"fixture.catalog","module":"sample","domain":"sample","priority":1,"dependencies":["fixture.schema"],"fail_first":true,"requirements":["Add a synthetic catalogue fixture."],"acceptance":["Exactly one bounded retry is scheduled."]},
+    {"id":"fixture.rules","module":"decisions","domain":"sample","priority":1,"dependencies":[],"decision":"Should a duplicate synthetic reference preserve the first row or be rejected?","requirements":["Wait for a documented fixture policy."],"acceptance":["An approved answer releases only impacted work."]},
+    {"id":"fixture.followup","module":"sample","domain":"sample","priority":2,"dependencies":["fixture.catalog","fixture.rules"],"requirements":["Run the dependent fixture."],"acceptance":["The task starts after both prerequisites integrate."]}
+  ]
+}

@@ -1,0 +1,55 @@
+name: ERP Orchestrator
+on:
+  push:
+  pull_request:
+  merge_group:
+
+permissions:
+  contents: read
+
+jobs:
+  simulation-and-guards:
+    name: ERP orchestrator gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s orchestrator -t . -v
+      - run: python3 -m orchestrator demo
+      - name: Validate requirement references
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          matrix = pathlib.Path("orchestrator/requirements-coverage.json")
+          document = json.loads(matrix.read_text())
+          assert document["schema_version"] == 3
+          assert set(document["statuses"]) == {"Implemented", "Tested", "Verified", "Missing", "Blocked", "Unknown"}
+          assert set(document["release_gates"]) == {"A", "B", "C"}
+          requirements = document["requirements"]
+          assert len(requirements) == len({row["id"] for row in requirements})
+          by_id = {row["id"]: row for row in requirements}
+          for gate, decision in document["release_gates"].items():
+              for key in decision.get("blocking_requirements", []):
+                  assert by_id[key]["gate"] == gate and by_id[key]["status"] == "Blocked", key
+              assert decision["required_for_autonomous_development"] is (gate == "A")
+          for row in requirements:
+              assert row["gate"] in document["release_gates"], row["id"]
+              assert row["status"] in document["statuses"]
+              assert row["evidence"]
+              assert row["status"] not in {"Missing", "Blocked", "Unknown"} or row["limitation"]
+              for pointer in row["evidence"]:
+                  target = pathlib.Path(pointer.split(":", 1)[0])
+                  assert (matrix.parent / target).exists() or target.exists(), pointer
+          PY
+      - name: Dependency audit and release review inventory
+        run: |
+          python3 -m orchestrator security-audit --online > /tmp/erp-release-inventory.json
+          cat /tmp/erp-release-inventory.json
+          python3 - <<'PY'
+          import json
+          with open("/tmp/erp-release-inventory.json") as inventory:
+              scans = json.load(inventory)["dependency_scans"]
+          assert set(scans) == {"composer", "npm"}
+          assert all(scan["exit_code"] == 0 and not scan.get("unavailable") for scan in scans.values()), scans
+          PY

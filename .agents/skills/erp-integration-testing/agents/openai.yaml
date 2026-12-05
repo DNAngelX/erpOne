@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Integration Testing"
+  short_description: "Verify cross-module ERP workflows"

@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP API Parity Testing"
+  short_description: "Test verified API parity using fixtures"

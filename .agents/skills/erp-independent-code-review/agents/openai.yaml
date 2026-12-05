@@ -1,0 +1,3 @@
+interface:
+  display_name: "ERP Independent Code Review"
+  short_description: "Review ERP changes independently"

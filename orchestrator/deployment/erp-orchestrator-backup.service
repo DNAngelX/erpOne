@@ -1,0 +1,10 @@
+[Unit]
+Description=Back up the ERP Orchestrator SQLite queue
+PartOf=erp-orchestrator.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/erp-backend
+EnvironmentFile=/etc/erp-orchestrator/runtime.env
+ExecStart=/usr/bin/python3 -m orchestrator backup
+UMask=0077

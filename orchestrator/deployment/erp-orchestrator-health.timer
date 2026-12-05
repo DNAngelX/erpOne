@@ -1,0 +1,7 @@
+[Unit]
+Description=Check the ERP runtime every five minutes
+PartOf=erp-orchestrator.target
+
+[Timer]
+OnActiveSec=45s
+OnUnitInactiveSec=5min
