@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from pathlib import Path
 
 
@@ -79,8 +80,17 @@ def verify_workflow(gate, event, sha):
 
 
 if __name__ == "__main__":
-    from .github_gate import GitHubGate
+    from .github_gate import GitHubGate, GitHubPending
 
     gate = GitHubGate.for_actions(os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_TOKEN"])
     event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
-    verify_workflow(gate, event, os.environ["GITHUB_SHA"])
+    # A required workflow can start as soon as GitHub opens the PR, just before the coordinator submits its receipt.
+    deadline = time.monotonic() + (60 if os.environ.get("GITHUB_EVENT_NAME") == "pull_request" else 0)
+    while True:
+        try:
+            verify_workflow(gate, event, os.environ["GITHUB_SHA"])
+            break
+        except GitHubPending:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(5)
