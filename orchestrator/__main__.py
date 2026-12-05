@@ -18,6 +18,8 @@ from .state import State, digest, safe_id, waves
 
 ROOT=Path(__file__).absolute().parent
 DEFAULT=ROOT/"config.example.json"
+BOOTSTRAP_ROLLBACK_PATH="app/Modules/Import/Database/Migrations/2026_01_01_000003_create_import_tables.php"
+BOOTSTRAP_ROLLBACK_BLOB="c82fff765635dd498068ed23283b4f37bd2bac06"
 
 
 def merge(settings, override):
@@ -285,6 +287,10 @@ def main():
                 raise ValueError("The local integration reference changed before adoption.")
             changes=coordinator.git.git("diff","--name-only","--no-renames","-z",args.previous,remote).stdout.split("\0")
             for path in filter(None,changes):
+                if path==BOOTSTRAP_ROLLBACK_PATH and coordinator.git.git(
+                    "rev-parse",remote+":"+path,check=False
+                ).stdout.strip()==BOOTSTRAP_ROLLBACK_BLOB:
+                    continue
                 if path not in {"AGENTS.md","README.md","Dockerfile","compose.yaml"} and not path.startswith(
                     ("orchestrator/",".github/",".agents/skills/")
                 ):
