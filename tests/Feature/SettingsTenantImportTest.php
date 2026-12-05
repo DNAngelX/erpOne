@@ -1,6 +1,8 @@
 <?php
 
+use App\Foundation\Tenancy\TenantContext;
 use App\Modules\Import\Models\ImportCheckpoint;
+use App\Modules\SettingsTenant\Application\ImportTenantSettings;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Tests\Support\IdentityFixture;
@@ -118,6 +120,233 @@ it('quarantines missing ambiguous and foreign installation assignments with row 
     $this->assertDatabaseCount('warehouses', 0);
     $this->assertDatabaseCount('accounting_locations', 0);
     $this->assertDatabaseCount('reference_outbox', 0);
+});
+
+it('rejects a changed assignment before resuming a partially quarantined snapshot', function (): void {
+    $intake = IdentityFixture::create();
+    $rows = TenantSettingsFixture::rows();
+    $interrupted = $rows;
+    $interrupted['plenty_webstore'] = (function () use ($rows): Generator {
+        yield $rows['plenty_webstore'][0];
+        throw new RuntimeException('Synthetic interruption after shop 71');
+    })();
+
+    expect(fn () => TenantSettingsFixture::import($intake, $interrupted, assignments: []))
+        ->toThrow(RuntimeException::class, 'Synthetic interruption after shop 71');
+
+    $checkpoint = DB::table('import_checkpoints')->sole();
+    $quarantine = DB::table('import_outcomes')->sole();
+    expect((int) $checkpoint->position)->toBe(1)
+        ->and($quarantine->reason)->toBe('missing_assignment')
+        ->and($quarantine->rejected_key_hash)->toBe(hash('sha256', '71'));
+
+    $installation = 'fixture-installation-a';
+    $readers = array_fill_keys(array_keys($rows), fn (int $offset) => $this->fail('A changed assignment opened a table reader.'));
+    expect(fn () => app(TenantContext::class)->run($intake->tenant->id, fn () => app(ImportTenantSettings::class)->execute(
+        $installation, 'fixture-snapshot', [$installation => [$intake->tenant->id]], $readers,
+    )))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this settings snapshot.');
+    expect(DB::table('import_checkpoints')->sole())->toEqual($checkpoint)
+        ->and(DB::table('import_outcomes')->sole())->toEqual($quarantine);
+    foreach (['stores', 'warehouses', 'accounting_locations'] as $table) {
+        $this->assertDatabaseCount($table, 0);
+    }
+
+    expect(TenantSettingsFixture::import($intake, $rows, assignments: []))->toBe(array_map('count', $rows))
+        ->and(DB::table('import_outcomes')->orderBy('id')->pluck('reason')->all())->toBe(array_fill(0, 5, 'missing_assignment'));
+    expect(TenantSettingsFixture::import($intake, $rows, 'reconciled-snapshot'))->toBe(array_map('count', $rows));
+    $this->assertDatabaseCount('stores', 2);
+    $this->assertDatabaseCount('warehouses', 1);
+    $this->assertDatabaseCount('accounting_locations', 2);
+});
+
+it('rejects an overlapping assignment when the shop checkpoint skips the waiting row', function (): void {
+    $intake = IdentityFixture::create();
+    $rows = [
+        'plenty_webstore' => [TenantSettingsFixture::rows()['plenty_webstore'][0]],
+        'plenty_storehouse' => [],
+        'plenty_accounting_location' => [],
+    ];
+    $tables = ['settings_snapshot_assignments', 'stores', 'import_outcomes', 'import_checkpoints'];
+    $committedState = fn () => array_map(fn (string $table) => DB::table($table)->orderBy('id')->get()->all(), $tables);
+    $approvedState = null;
+    $readers = [
+        'plenty_webstore' => function (int $offset) use ($intake, $rows, $committedState, &$approvedState): Generator {
+            expect($offset)->toBe(0);
+            expect(TenantSettingsFixture::import($intake, $rows))->toBe(array_map('count', $rows));
+            $approvedState = $committedState();
+
+            yield $rows['plenty_webstore'][0];
+        },
+        'plenty_storehouse' => fn (int $offset) => $this->fail('The overlapping intake opened the warehouse reader.'),
+        'plenty_accounting_location' => fn (int $offset) => $this->fail('The overlapping intake opened the accounting-location reader.'),
+    ];
+
+    expect(fn () => app(TenantContext::class)->run($intake->tenant->id, fn () => app(ImportTenantSettings::class)->execute(
+        'fixture-installation-a', 'fixture-snapshot', [], $readers,
+    )))->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this settings snapshot.');
+
+    expect($committedState())->toEqual($approvedState);
+    $this->assertDatabaseCount('settings_snapshot_assignments', 1);
+    $this->assertDatabaseCount('stores', 1);
+    $this->assertDatabaseCount('import_outcomes', 1);
+    $this->assertDatabaseHas('import_outcomes', ['reason' => null]);
+    $this->assertDatabaseCount('import_checkpoints', 3);
+    $this->assertDatabaseHas('import_checkpoints', ['position' => 1]);
+});
+
+it('checks for an overlapping assignment after an empty final reader', function (): void {
+    $intake = IdentityFixture::create();
+    $rows = array_fill_keys(array_keys(TenantSettingsFixture::rows()), []);
+    $readers = array_fill_keys(array_keys($rows), fn (int $offset): array => []);
+    $readers['plenty_accounting_location'] = function (int $offset) use ($intake, $rows): array {
+        expect($offset)->toBe(0);
+        expect(TenantSettingsFixture::import($intake, $rows))->toBe(array_map('count', $rows));
+
+        return [];
+    };
+
+    expect(fn () => app(TenantContext::class)->run($intake->tenant->id, fn () => app(ImportTenantSettings::class)->execute(
+        'fixture-installation-a', 'fixture-snapshot', [], $readers,
+    )))->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this settings snapshot.');
+
+    $this->assertDatabaseCount('settings_snapshot_assignments', 1);
+    $this->assertDatabaseCount('import_outcomes', 0);
+    expect(DB::table('import_checkpoints')->pluck('position')->map(fn ($position): int => (int) $position)->all())
+        ->toBe([0, 0, 0]);
+});
+
+it('keeps a conflicting intake from committing a malformed accounting location', function (): void {
+    $intake = IdentityFixture::create();
+    $installation = 'fixture-installation-a';
+    $snapshot = 'conflict-malformed-location';
+    $tenantId = $intake->tenant->id;
+    $location = 'plenty_accounting_location';
+    $checkpoint = fn () => DB::table('import_checkpoints')->where('source_table_hash', hash('sha256', $location));
+    $readers = array_fill_keys(array_keys(TenantSettingsFixture::rows()), fn (int $offset): array => []);
+    $unassignedReaders = $readers;
+    $unassignedReaders[$location] = function (int $offset): Generator {
+        expect($offset)->toBe(0);
+        Fiber::suspend();
+
+        yield [null];
+    };
+
+    $counts = app(TenantContext::class)->run($tenantId, function () use ($installation, $snapshot, $tenantId, $location, $checkpoint, $readers, $unassignedReaders): array {
+        $import = app(ImportTenantSettings::class);
+        $unassigned = new Fiber(fn () => $import->execute($installation, $snapshot, [], $unassignedReaders));
+        $unassigned->start();
+        expect($unassigned->isSuspended())->toBeTrue();
+
+        $approvedReaders = $readers;
+        $approvedReaders[$location] = function (int $offset) use ($checkpoint, $unassigned): array {
+            expect($offset)->toBe(0)
+                ->and(DB::table('settings_snapshot_assignments')->sole()->assignment_hash)->not->toBeNull();
+            $before = $checkpoint()->sole();
+            expect((int) $before->position)->toBe(0);
+            expect(fn () => $unassigned->resume())
+                ->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this settings snapshot.');
+            expect($checkpoint()->sole())->toEqual($before);
+            $this->assertDatabaseCount('import_outcomes', 0);
+
+            return [[null]];
+        };
+
+        return $import->execute($installation, $snapshot, [$installation => [$tenantId]], $approvedReaders);
+    });
+
+    expect($counts)->toBe(['plenty_webstore' => 0, 'plenty_storehouse' => 0, $location => 1]);
+    $this->assertDatabaseCount('import_outcomes', 1);
+    $this->assertDatabaseHas('import_outcomes', ['reason' => 'unknown_shape', 'rejected_key_checked' => true]);
+    expect((int) $checkpoint()->sole()->position)->toBe(1)
+        ->and((bool) $checkpoint()->sole()->parent_stream_completed)->toBeTrue();
+    $this->assertDatabaseCount('accounting_locations', 0);
+});
+
+it('allows an approved replay to bind after an unassigned shape-only import', function (): void {
+    $intake = IdentityFixture::create();
+    $rows = ['plenty_webstore' => [], 'plenty_storehouse' => [], 'plenty_accounting_location' => [[null]]];
+    $counts = array_map('count', $rows);
+
+    expect(TenantSettingsFixture::import($intake, $rows, assignments: []))->toBe($counts);
+    $this->assertDatabaseHas('settings_snapshot_assignments', ['assignment_hash' => null]);
+    $outcome = DB::table('import_outcomes')->sole();
+    expect((bool) $outcome->rejected_key_checked)->toBeFalse();
+
+    expect(TenantSettingsFixture::import($intake, $rows))->toBe($counts)
+        ->and(DB::table('settings_snapshot_assignments')->sole()->assignment_hash)->not->toBeNull();
+    $this->assertDatabaseCount('import_outcomes', 1);
+    $this->assertDatabaseHas('import_outcomes', ['id' => $outcome->id, 'reason' => 'unknown_shape', 'rejected_key_checked' => true]);
+    $this->assertDatabaseHas('import_checkpoints', ['id' => $outcome->checkpoint_id, 'position' => 1, 'parent_stream_completed' => true]);
+});
+
+it('rolls back a pending assignment when its first quarantine fails to commit', function (): void {
+    $intake = IdentityFixture::create();
+    $rows = TenantSettingsFixture::rows();
+    $interrupt = true;
+    ImportCheckpoint::updated(function (ImportCheckpoint $checkpoint) use (&$interrupt): void {
+        if ($interrupt && $checkpoint->position === 1) {
+            $interrupt = false;
+            throw new RuntimeException('Synthetic interruption while committing the first quarantine');
+        }
+    });
+
+    expect(fn () => TenantSettingsFixture::import($intake, $rows, assignments: []))
+        ->toThrow(RuntimeException::class, 'Synthetic interruption while committing the first quarantine');
+    $this->assertDatabaseCount('settings_snapshot_assignments', 0);
+    $this->assertDatabaseCount('import_outcomes', 0);
+    $this->assertDatabaseHas('import_checkpoints', ['position' => 0]);
+
+    expect(TenantSettingsFixture::import($intake, $rows))->toBe(array_map('count', $rows));
+    $this->assertDatabaseCount('stores', 2);
+    $this->assertDatabaseCount('warehouses', 1);
+    $this->assertDatabaseCount('accounting_locations', 2);
+});
+
+it('binds distinct assignments independently of order and duplicate entries', function (): void {
+    $intake = IdentityFixture::create();
+    $other = IdentityFixture::create();
+    $third = IdentityFixture::create();
+    $rows = TenantSettingsFixture::rows();
+    $source = 'fixture-installation-a';
+    $active = $intake->tenant->id;
+    $foreign = $other->tenant->id;
+
+    expect(TenantSettingsFixture::import($intake, $rows, assignments: [$source => [$active, $foreign]]))
+        ->toBe(array_map('count', $rows))
+        ->and(TenantSettingsFixture::import($intake, $rows, assignments: [$source => [$foreign, $active, $foreign]]))
+        ->toBe(array_map('count', $rows));
+
+    expect(fn () => TenantSettingsFixture::import($intake, $rows, assignments: [$source => [$foreign, $third->tenant->id]]))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this settings snapshot.');
+    $this->assertDatabaseCount('settings_snapshot_assignments', 1);
+    $this->assertDatabaseCount('import_outcomes', 5);
+    $this->assertDatabaseCount('stores', 0);
+});
+
+it('uses legacy outcomes to prevent a changed assignment on a snapshot created before bindings existed', function (): void {
+    $intake = IdentityFixture::create();
+    $other = IdentityFixture::create();
+    $rows = TenantSettingsFixture::rows();
+    $ambiguous = ['fixture-installation-a' => [$intake->tenant->id, $other->tenant->id]];
+    TenantSettingsFixture::import($intake, $rows, assignments: []);
+    TenantSettingsFixture::import($intake, $rows, 'approved');
+    TenantSettingsFixture::import($intake, $rows, 'ambiguous', assignments: $ambiguous);
+    DB::table('settings_snapshot_assignments')->where('tenant_id', $intake->tenant->id)->delete();
+
+    expect(fn () => TenantSettingsFixture::import($intake, $rows))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed settings rows.');
+    expect(fn () => TenantSettingsFixture::import($intake, $rows, 'approved', assignments: []))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed settings rows.');
+    expect(fn () => TenantSettingsFixture::import($intake, $rows, 'ambiguous', assignments: $ambiguous))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed settings rows.');
+    $this->assertDatabaseCount('settings_snapshot_assignments', 0);
+
+    expect(TenantSettingsFixture::import($intake, $rows, assignments: []))->toBe(array_map('count', $rows))
+        ->and(TenantSettingsFixture::import($intake, $rows, 'approved'))->toBe(array_map('count', $rows));
+    $this->assertDatabaseCount('settings_snapshot_assignments', 2);
+    $this->assertDatabaseCount('import_outcomes', 15);
+    $this->assertDatabaseCount('stores', 2);
 });
 
 it('quarantines changed rows and ambiguous or unresolved shop references before linking locations', function (): void {

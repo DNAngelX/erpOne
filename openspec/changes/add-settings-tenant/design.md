@@ -6,6 +6,10 @@ Decision D-be6a4ea9cf1430e0 defines the ERP tenant as the security boundary. The
 
 The internal importer takes an opaque source installation ID, an immutable snapshot ID, one resume reader for each table, and the complete installation-to-tenant assignments supplied by the authorised intake operator. Assignments are trusted application input separate from the positional rows. An unassigned installation, a set containing multiple distinct tenant IDs, or a sole assignment to a tenant other than the active tenant quarantines the input under the active intake context. The importer never changes tenant context from that input. Use a new snapshot ID after an explicit reconciliation of a completed intake. There is no public import or assignment endpoint.
 
+Settings persists a fingerprint of the sorted distinct assignments for the selected installation per intake tenant, installation and snapshot. A unique key enforces a single binding. A mismatched retry fails before any table reader opens. After reconciliation, corrected assignments use a new snapshot ID. For snapshots created before bindings existed, the published Core Import progress reader supplies committed row counts and disposition counts. Accepted work establishes the active tenant assignment, and missing-assignment quarantines establish an empty set. Ambiguous or foreign dispositions cannot recover the original set, and mixed approval and missing-assignment evidence cannot establish a consistent binding.
+
+An unbound snapshot with only assignment-independent shape or key rejections can be replayed without an approved assignment. Core Import invokes a row guard under the checkpoint lock before recording any new outcome. A pending intake locks the snapshot assignment record in that transaction. For a shape or key rejection, a null assignment hash serialises the commit with competing binders and leaves the assignment unbound. The first identified row or approved intake fills the hash. A pending intake also checks before opening each reader and after each table finishes, including when a checkpoint skips an overlapping commit or a reader yields nothing. An approved assignment binds before reading and permits accounting-location rejected-key recovery. Recovery preserves the original outcomes and checkpoint positions.
+
 | Table | Width | Verified positions and disposition |
 |---|---:|---|
 | `plenty_webstore` | 6 | 1 Webstore ID, 2 type, 3 store identifier, 4 name. Retain the unknown position 5 and legacy plugin set ID at position 6 locally with provenance. |
@@ -16,7 +20,7 @@ Core Import keys business identities by tenant, installation, table and canonica
 
 Each business write, its Core Import outcome and progress commit together. Core Import attaches quarantines to a tenant-scoped checkpoint and row position with a source/table hash and immutable snapshot hash. Accepted records retain the source installation, table by model, canonical key and any unverified positions. Replays preserve accepted targets and progress. Historical writes carry import provenance and emit no live workflow events.
 
-A schema rollback removes the three target tables and their corresponding import outcomes and checkpoints through the Core Import reset contract. A migrated installation can then reapply the same snapshot. The import state of other tables is preserved. The underlying provenance migration refuses to roll back out of order while dependent checkpoints or occurrence markers persist, including after a clean import.
+A schema rollback removes the three target tables, snapshot bindings and the corresponding import outcomes and checkpoints through the Core Import reset contract. A migrated installation can then reapply the same snapshot. The import state of other tables is preserved. The underlying provenance migration refuses to roll back out of order while dependent checkpoints or occurrence markers persist, including after a clean import.
 
 ## Native contract
 

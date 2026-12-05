@@ -27,6 +27,7 @@ final class ImportRows
      * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $reject
      * @param  (Closure(mixed): ?string)|null  $rejectedKey
      * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $rejectNew
+     * @param  (Closure(bool): void)|null  $beforeRecord  Runs under the checkpoint lock for a new occurrence, including malformed rows.
      */
     public function execute(
         string $sourceSystem,
@@ -40,6 +41,7 @@ final class ImportRows
         bool $trackRepeats = false,
         ?Closure $rejectNew = null,
         bool $recoverRejectedKeys = false,
+        ?Closure $beforeRecord = null,
     ): int {
         if ($sourceSystem === '' || $table === '' || $snapshot === '') {
             throw new InvalidArgumentException('A source system, table and immutable snapshot identity are required.');
@@ -71,7 +73,7 @@ final class ImportRows
                 continue;
             }
 
-            $committed = DB::transaction(function () use ($checkpoint, $position, $row, $layout, $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys): int {
+            $committed = DB::transaction(function () use ($checkpoint, $position, $row, $layout, $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord): int {
                 $current = ImportCheckpoint::query()->lockForUpdate()->findOrFail($checkpoint->id);
                 if ($current->position >= $position) {
                     return $current->position;
@@ -81,6 +83,7 @@ final class ImportRows
                 }
 
                 $identity = $layout->identify($row);
+                $beforeRecord?->__invoke(is_string($identity));
                 $provenanceKey = is_string($identity) ? $identity : $rejectedKey?->__invoke($row);
                 if (is_string($identity) && $reject !== null) {
                     $identity = $reject($row) ?? $identity;
@@ -212,6 +215,24 @@ final class ImportRows
         return $this->snapshotOutcomes($sourceSystem, $table, $snapshot)
             ->where(fn (Builder $query): Builder => $query->where('key_hash', $keyHash)->orWhere('replayed_key_hash', $keyHash))
             ->exists();
+    }
+
+    /** @return array{position: int, outcomes: list<array{reason: ?string, count: int}>} */
+    public function committedProgress(string $sourceSystem, string $table, string $snapshot): array
+    {
+        $checkpoint = $this->snapshotCheckpoint($sourceSystem, $table, $snapshot)->first(['id', 'position']);
+        if ($checkpoint === null) {
+            return ['position' => 0, 'outcomes' => []];
+        }
+
+        $outcomes = ImportOutcome::query()->where('checkpoint_id', $checkpoint->id)
+            ->where('position', '<=', $checkpoint->position)
+            ->selectRaw('reason, count(*) as occurrence_count')
+            ->groupBy('reason')->get()
+            ->map(fn (ImportOutcome $outcome): array => ['reason' => $outcome->reason, 'count' => (int) $outcome->occurrence_count])
+            ->all();
+
+        return ['position' => $checkpoint->position, 'outcomes' => $outcomes];
     }
 
     /** @return Builder<ImportOutcome> */

@@ -2,8 +2,8 @@
 
 namespace App\Modules\SettingsTenant\Application;
 
+use App\Foundation\Import\GuardedHistoricalRows;
 use App\Foundation\Import\HistoricalRowRejection;
-use App\Foundation\Import\HistoricalRows;
 use App\Foundation\Tenancy\TenantContext;
 use App\Modules\SettingsTenant\Domain\IdentitySourceTable;
 use App\Modules\SettingsTenant\Models\AccountingLocation;
@@ -13,7 +13,11 @@ use InvalidArgumentException;
 
 final readonly class ImportTenantSettings
 {
-    public function __construct(private HistoricalRows $rows, private TenantContext $tenant) {}
+    public function __construct(
+        private GuardedHistoricalRows $rows,
+        private TenantContext $tenant,
+        private BindSnapshotAssignment $assignments,
+    ) {}
 
     /**
      * @param  array<string, list<string>>  $authorisedAssignments  Complete operator-approved tenant IDs per installation, independent of the positional input.
@@ -44,15 +48,21 @@ final readonly class ImportTenantSettings
             $assigned[0] !== $tenantId => HistoricalRowRejection::TenantMismatch,
             default => null,
         };
+        $checkPendingAssignment = $this->assignments->prepare($installation, $snapshot, $assigned, $assignmentRejection);
 
         $sourceHash = hash('sha256', $installation);
         $counts = [];
         foreach ($tables as $table) {
+            $read = $readers[$table->value];
             $counts[$table->value] = $this->rows->execute(
                 $installation,
                 $table->value,
                 $snapshot,
-                $readers[$table->value],
+                function (int $offset) use ($read, $checkPendingAssignment): iterable {
+                    $checkPendingAssignment?->__invoke();
+
+                    return $read($offset);
+                },
                 $table->width(),
                 $table->sourceKey(...),
                 fn (string $key, array $row): string => $this->write($installation, $sourceHash, $table, $key, $row),
@@ -63,7 +73,9 @@ final readonly class ImportTenantSettings
                     ? fn (array $row): ?HistoricalRowRejection => $this->validateShop($installation, $sourceHash, $snapshot, $table->shopSourceId($row))
                     : null,
                 recoverRejectedKeys: $table === IdentitySourceTable::AccountingLocation && $assignmentRejection === null,
+                beforeRecord: $checkPendingAssignment,
             );
+            $checkPendingAssignment?->__invoke();
         }
 
         return $counts;

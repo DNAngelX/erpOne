@@ -34,6 +34,44 @@ The importer SHALL map the three scoped tables only when the complete authorised
 - **WHEN** a later snapshot repeats or changes an accepted accounting location without repeating its shop
 - **THEN** an unchanged row preserves its existing mapping and a changed row records a fingerprint conflict. Shop evidence is required before creating a new location.
 
+### Requirement: Snapshot assignment binding
+
+The importer SHALL bind the distinct assignments per intake tenant, installation and snapshot upon active tenant approval, compatible legacy assignment evidence, or an assignment-dependent row commit. Each retry SHALL use the same set regardless of order or duplicates. The importer SHALL check for a conflicting binding before opening readers and reporting success, and atomically with every new row outcome and checkpoint advance.
+
+#### Scenario: An interrupted intake resumes with a different assignment
+
+- **WHEN** a settings snapshot commits a shop quarantine under a missing assignment and an attempt to resume supplies an approved assignment
+- **THEN** the importer rejects the attempt before opening any reader, preserves the committed quarantine and checkpoint, and creates no targets
+- **AND** a retry with the original missing assignment completes the quarantines, while the approved assignment can be applied under a new snapshot ID
+
+#### Scenario: An overlapping intake establishes a conflicting binding
+
+- **GIVEN** an unassigned intake has opened a shop reader for an unbound snapshot
+- **WHEN** an overlapping approved intake commits the same shop before the first reader yields it
+- **THEN** the unassigned intake rejects the conflict even when the checkpoint skips that row, opens no later readers, and preserves the approved binding, target, outcome and checkpoints
+- **AND** a conflicting binding established during an empty final reader also prevents the unassigned intake from reporting success
+
+#### Scenario: An overlapping approved intake binds before a malformed row commits
+
+- **GIVEN** an unassigned intake has opened an accounting-location reader for an unbound snapshot
+- **WHEN** an approved intake binds the same snapshot at the same offset before the unassigned reader yields a malformed row
+- **THEN** the unassigned intake fails before writing an outcome or advancing the checkpoint
+- **AND** the approved intake records one quarantine with checked rejected-key provenance and seals the stream
+
+#### Scenario: A legacy snapshot has committed row outcomes
+
+- **WHEN** a settings snapshot with historical progress has no stored assignment set
+- **THEN** the importer SHALL permit a retry only if the existing outcomes establish a compatible assignment or contain only assignment-independent shape and key rejections
+- **AND** ambiguous, foreign or inconsistent historical assignment evidence requires explicit reconciliation and a new snapshot ID
+
+#### Scenario: An unassigned replay precedes approved legacy location recovery
+
+- **GIVEN** a legacy accounting-location snapshot whose committed rows contain only shape or key rejections recorded before rejected-key tracking
+- **WHEN** an unassigned replay reaches the end of the immutable input
+- **THEN** it leaves the assignment unbound, preserves committed row outcomes and checkpoint positions, and leaves dependent posting-account intake retryable
+- **AND** a later replay with the approved original intake tenant recovers the canonical rejected location key without replacing targets, adding outcomes or advancing checkpoints
+- **AND** repeating the approved replay preserves that state, and dependent posting-account retries quarantine links to the recovered rejected location
+
 ### Requirement: Repeatable historical import
 
 The importer SHALL preserve targets on identical replay, record changed and malformed occurrences in quarantine, and commit target writes and their import outcomes atomically with progress. It SHALL count processed rows for each of the three tables and suppress live workflow events.

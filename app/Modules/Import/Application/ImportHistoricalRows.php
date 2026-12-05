@@ -2,13 +2,14 @@
 
 namespace App\Modules\Import\Application;
 
+use App\Foundation\Import\GuardedHistoricalRows;
 use App\Foundation\Import\HistoricalRowDispositions;
 use App\Foundation\Import\HistoricalRowRejection;
-use App\Foundation\Import\HistoricalRows;
+use App\Foundation\Import\HistoricalSnapshotProgress;
 use App\Modules\Import\Domain\RowLayout;
 use Closure;
 
-final readonly class ImportHistoricalRows implements HistoricalRowDispositions, HistoricalRows
+final readonly class ImportHistoricalRows implements GuardedHistoricalRows, HistoricalRowDispositions, HistoricalSnapshotProgress
 {
     public function __construct(private ImportRows $rows) {}
 
@@ -25,8 +26,9 @@ final readonly class ImportHistoricalRows implements HistoricalRowDispositions, 
         bool $trackRepeats = false,
         ?Closure $rejectNew = null,
         bool $recoverRejectedKeys = false,
+        ?Closure $beforeRecord = null,
     ): int {
-        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, $sourceKey), $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys);
+        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, $sourceKey), $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord);
     }
 
     public function requireParentStreamReady(string $sourceSystem, string $table, string $snapshot, bool $sealIfAbsent = false): void
@@ -53,5 +55,10 @@ final readonly class ImportHistoricalRows implements HistoricalRowDispositions, 
     public function wasAcceptedInSnapshot(string $sourceSystem, string $table, string $snapshot, string $sourceKey): bool
     {
         return $this->rows->wasAcceptedInSnapshot($sourceSystem, $table, $snapshot, $sourceKey);
+    }
+
+    public function committedProgress(string $sourceSystem, string $table, string $snapshot): array
+    {
+        return $this->rows->committedProgress($sourceSystem, $table, $snapshot);
     }
 }

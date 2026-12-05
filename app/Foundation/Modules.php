@@ -8,6 +8,7 @@ use App\Modules\Import\ImportServiceProvider;
 use App\Modules\Reference\ReferenceServiceProvider;
 use App\Modules\SettingsGeo\SettingsGeoServiceProvider;
 use App\Modules\SettingsTenant\SettingsTenantServiceProvider;
+use App\Modules\SettingsUnits\SettingsUnitsServiceProvider;
 use App\Modules\SettingsVat\SettingsVatServiceProvider;
 use App\Modules\Workspace\WorkspaceServiceProvider;
 use Illuminate\Support\ServiceProvider;
@@ -22,6 +23,7 @@ final class Modules
         require __DIR__.'/../Modules/Reference/Http/routes.php';
         require __DIR__.'/../Modules/SettingsGeo/Http/routes.php';
         require __DIR__.'/../Modules/SettingsTenant/Http/routes.php';
+        require __DIR__.'/../Modules/SettingsUnits/Http/routes.php';
         require __DIR__.'/../Modules/SettingsVat/Http/routes.php';
         require __DIR__.'/../Modules/Workspace/Http/routes.php';
     }
@@ -36,6 +38,7 @@ final class Modules
             ReferenceServiceProvider::class,
             SettingsGeoServiceProvider::class,
             SettingsTenantServiceProvider::class,
+            SettingsUnitsServiceProvider::class,
             SettingsVatServiceProvider::class,
             WorkspaceServiceProvider::class,
         ];
