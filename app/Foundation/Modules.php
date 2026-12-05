@@ -2,6 +2,7 @@
 
 namespace App\Foundation;
 
+use App\Modules\FilesStorage\FilesStorageServiceProvider;
 use App\Modules\Identity\IdentityServiceProvider;
 use App\Modules\Import\ImportServiceProvider;
 use App\Modules\Reference\ReferenceServiceProvider;
@@ -14,6 +15,7 @@ final class Modules
 {
     public static function registerApiRoutes(): void
     {
+        require __DIR__.'/../Modules/FilesStorage/Http/routes.php';
         require __DIR__.'/../Modules/Identity/Http/routes.php';
         require __DIR__.'/../Modules/Import/Http/routes.php';
         require __DIR__.'/../Modules/Reference/Http/routes.php';
@@ -26,6 +28,7 @@ final class Modules
     public static function providers(): array
     {
         return [
+            FilesStorageServiceProvider::class,
             IdentityServiceProvider::class,
             ImportServiceProvider::class,
             ReferenceServiceProvider::class,
