@@ -23,7 +23,7 @@ final class ImportRows
 
     /**
      * @param  callable(int): iterable<mixed>  $readAfter  Open the immutable snapshot after the given number of rows.
-     * @param  Closure(string, list<mixed>): (string|int)  $write  Write historical state on the default connection and return its target ID.
+     * @param  (Closure(string, list<mixed>): (string|int))|HistoricalRowRejection  $write  Target writer or fixed disposition for recognized rows.
      * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $reject
      * @param  (Closure(mixed): ?string)|null  $rejectedKey
      * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $rejectNew
@@ -34,7 +34,7 @@ final class ImportRows
         string $snapshot,
         callable $readAfter,
         RowLayout $layout,
-        Closure $write,
+        Closure|HistoricalRowRejection $write,
         ?Closure $reject = null,
         ?Closure $rejectedKey = null,
         bool $trackRepeats = false,
@@ -49,7 +49,7 @@ final class ImportRows
         }
 
         $tableHash = hash('sha256', $table);
-        $requiresProvenance = $reject !== null || $rejectNew !== null || $rejectedKey !== null || $trackRepeats;
+        $requiresProvenance = $write instanceof HistoricalRowRejection || $reject !== null || $rejectNew !== null || $rejectedKey !== null || $trackRepeats;
         $checkpoint = ImportCheckpoint::query()->firstOrCreate([
             'source_hash' => $this->sourceHash($sourceSystem, $table),
             'snapshot_hash' => hash('sha256', $snapshot),
@@ -233,13 +233,19 @@ final class ImportRows
         return hash('sha256', serialize([$sourceSystem, $table]));
     }
 
-    private function record(ImportCheckpoint $checkpoint, int $position, string|QuarantineReason|HistoricalRowRejection $identity, mixed $row, Closure $write, ?string $provenanceKey, bool $checkedRejectedKey, bool $trackRepeats, ?Closure $rejectNew): void
+    private function record(ImportCheckpoint $checkpoint, int $position, string|QuarantineReason|HistoricalRowRejection $identity, mixed $row, Closure|HistoricalRowRejection $write, ?string $provenanceKey, bool $checkedRejectedKey, bool $trackRepeats, ?Closure $rejectNew): void
     {
         $location = [
             'source_hash' => $checkpoint->source_hash,
             'checkpoint_id' => $checkpoint->id,
             'position' => $position,
         ];
+        if ($write instanceof HistoricalRowRejection) {
+            $this->recordRejection($location, $identity === QuarantineReason::UnknownShape ? $identity : $write, null);
+
+            return;
+        }
+
         if (! is_string($identity)) {
             $this->recordRejection($location, $identity, $provenanceKey, $checkedRejectedKey);
 

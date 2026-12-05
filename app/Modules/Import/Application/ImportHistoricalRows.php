@@ -2,11 +2,13 @@
 
 namespace App\Modules\Import\Application;
 
+use App\Foundation\Import\HistoricalRowDispositions;
+use App\Foundation\Import\HistoricalRowRejection;
 use App\Foundation\Import\HistoricalRows;
 use App\Modules\Import\Domain\RowLayout;
 use Closure;
 
-final readonly class ImportHistoricalRows implements HistoricalRows
+final readonly class ImportHistoricalRows implements HistoricalRowDispositions, HistoricalRows
 {
     public function __construct(private ImportRows $rows) {}
 
@@ -30,6 +32,17 @@ final readonly class ImportHistoricalRows implements HistoricalRows
     public function requireParentStreamReady(string $sourceSystem, string $table, string $snapshot, bool $sealIfAbsent = false): void
     {
         $this->rows->requireParentStreamReady($sourceSystem, $table, $snapshot, $sealIfAbsent);
+    }
+
+    public function recordDisposition(
+        string $sourceSystem,
+        string $table,
+        string $snapshot,
+        callable $readAfter,
+        int $width,
+        HistoricalRowRejection $disposition,
+    ): int {
+        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, null), $disposition);
     }
 
     public function hasConflict(string $sourceSystem, string $table, string $snapshot, string $sourceKey): bool

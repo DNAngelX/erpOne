@@ -7,8 +7,8 @@ use InvalidArgumentException;
 
 final readonly class RowLayout
 {
-    /** @param Closure(list<mixed>): ?string $sourceKey */
-    public function __construct(private int $width, private Closure $sourceKey)
+    /** @param (Closure(list<mixed>): ?string)|null $sourceKey */
+    public function __construct(private int $width, private ?Closure $sourceKey)
     {
         if ($width < 1) {
             throw new InvalidArgumentException('Row width must be positive.');
@@ -27,7 +27,7 @@ final readonly class RowLayout
             }
         }
 
-        $key = ($this->sourceKey)($row);
+        $key = $this->sourceKey?->__invoke($row);
 
         return is_string($key) && $key !== '' ? $key : QuarantineReason::MissingKey;
     }

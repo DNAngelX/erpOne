@@ -4,6 +4,9 @@ namespace App\Foundation\Import;
 
 enum HistoricalRowRejection: string
 {
+    case ExcludedAuthentication = 'excluded_authentication';
+    case SourceHistory = 'source_history';
+    case PrivateSourceOnly = 'private_source_only';
     case MissingAssignment = 'missing_assignment';
     case AmbiguousAssignment = 'ambiguous_assignment';
     case TenantMismatch = 'tenant_mismatch';
