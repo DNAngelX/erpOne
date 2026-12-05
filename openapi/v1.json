@@ -352,6 +352,7 @@
       "delete": {
         "operationId": "revokeToken",
         "summary": "Revoke the current bearer token",
+        "description": "Subsequent requests with this token are unauthenticated. Other tokens issued to the same user remain valid until they expire or are revoked.",
         "tags": [
           "Authentication"
         ],
@@ -1735,7 +1736,7 @@
       "get": {
         "operationId": "getCurrentIdentity",
         "summary": "Read the authenticated identity in the active tenant",
-        "description": "Requires the identity.me.read permission.",
+        "description": "Checks the current tenant role for identity.me.read on every request. Withdrawing the role yields 403 for existing sessions. A revoked token yields 401.",
         "tags": [
           "Authentication"
         ],

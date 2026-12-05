@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Identity\Application\RevokeToken;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Tests\Support\IdentityFixture;
@@ -31,6 +32,23 @@ it('validates login and denies invalid credentials and foreign tenant selection'
     $this->postJson('/api/v1/tokens', [...$body, 'email' => 'unknown@example.test'])->assertUnauthorized();
     $this->postJson('/api/v1/tokens', [...$body, 'tenant_id' => (string) Str::ulid()])->assertForbidden();
     $this->assertDatabaseCount('personal_access_tokens', 0);
+});
+
+it('audits a single withdrawal when two requests already authenticated the same token', function (): void {
+    $member = IdentityFixture::create(['identity.me.read']);
+    $issued = $member->user->createToken('fixture', ['tenant:'.$member->tenant->id], now()->addHour());
+    $first = $member->user->fresh()->withAccessToken($issued->accessToken);
+    $second = $member->user->fresh()->withAccessToken($issued->accessToken->fresh());
+    $revoke = app(RevokeToken::class);
+    $revoke->execute($first);
+    $revoke->execute($second);
+
+    $this->assertDatabaseCount('personal_access_tokens', 0);
+    $this->assertDatabaseCount('audit_log', 1);
+    $this->assertDatabaseHas('audit_log', [
+        'tenant_id' => $member->tenant->id, 'actor_id' => $member->user->id,
+        'action' => 'identity.token.revoked', 'subject_id' => (string) $issued->accessToken->getKey(),
+    ]);
 });
 
 it('limits repeated login attempts', function (): void {

@@ -1,5 +1,7 @@
 <?php
 
+use App\Foundation\Tenancy\TenantContext;
+use App\Modules\Identity\Application\RevokeMembershipRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Testing\TestResponse;
 use League\OpenAPIValidation\PSR7\Exception\ValidationFailed;
@@ -57,4 +59,50 @@ it('rechecks tenant binding, live membership and the explicit self permission', 
 
     DB::table('memberships')->where('tenant_id', $caller->tenant->id)->where('user_id', $caller->user->id)->delete();
     assertCurrentIdentityContract($this->getJson($path, $headers)->assertForbidden());
+});
+
+it('denies both active sessions after role withdrawal while preserving the other tenant session', function (): void {
+    $member = IdentityFixture::create(['identity.me.read']);
+    $actor = IdentityFixture::create(['identity.roles.revoke'], tenant: $member->tenant);
+    $otherTenant = IdentityFixture::create(['identity.me.read'], $member->user);
+    $sessions = [$member->headers(), $member->headers()];
+    $control = $otherTenant->headers();
+
+    foreach ([...$sessions, $control] as $headers) {
+        auth()->forgetGuards();
+        assertCurrentIdentityContract($this->getJson('/api/v1/me', $headers)->assertOk());
+    }
+
+    app(TenantContext::class)->run($member->tenant->id, fn () => app(RevokeMembershipRole::class)
+        ->execute($actor->user->id, $member->user->id, $member->roleId));
+    $this->assertDatabaseHas('memberships', ['tenant_id' => $member->tenant->id, 'user_id' => $member->user->id, 'role_id' => null]);
+
+    foreach ($sessions as $headers) {
+        auth()->forgetGuards();
+        assertCurrentIdentityContract($this->getJson('/api/v1/me', $headers)->assertForbidden()->assertJsonPath('error.code', 'forbidden'));
+    }
+    auth()->forgetGuards();
+    assertCurrentIdentityContract($this->getJson('/api/v1/me', $control)->assertOk());
+});
+
+it('rejects the revoked bearer on its next self lookup and accepts the independently issued bearer', function (): void {
+    $member = IdentityFixture::create(['identity.me.read']);
+    $login = ['email' => $member->user->email, 'password' => 'password', 'tenant_id' => $member->tenant->id];
+    $current = $member->headers($this->postJson('/api/v1/tokens', $login)->assertCreated()->json('data.token'));
+    $control = $member->headers($this->postJson('/api/v1/tokens', $login)->assertCreated()->json('data.token'));
+    foreach ([$current, $control] as $headers) {
+        auth()->forgetGuards();
+        assertCurrentIdentityContract($this->getJson('/api/v1/me', $headers)->assertOk());
+    }
+
+    auth()->forgetGuards();
+    $revocation = $this->deleteJson('/api/v1/tokens/current', headers: $current)->assertNoContent()->assertHeader('X-Request-ID');
+    (new ValidatorBuilder)->fromJsonFile(base_path('openapi/v1.json'))->getResponseValidator()->validate(
+        new OperationAddress('/api/v1/tokens/current', 'delete'),
+        new Response($revocation->status(), $revocation->headers->all(), $revocation->getContent()),
+    );
+    auth()->forgetGuards();
+    assertCurrentIdentityContract($this->getJson('/api/v1/me', $current)->assertUnauthorized()->assertJsonPath('error.code', 'unauthenticated'));
+    auth()->forgetGuards();
+    assertCurrentIdentityContract($this->getJson('/api/v1/me', $control)->assertOk());
 });

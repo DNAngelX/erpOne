@@ -12,12 +12,12 @@ final readonly class IdentityFixture
     public function __construct(public User $user, public Tenant $tenant, public string $roleId) {}
 
     /** @param list<string> $permissions */
-    public static function create(array $permissions = ['entries.read', 'entries.write'], ?User $user = null): self
+    public static function create(array $permissions = ['entries.read', 'entries.write'], ?User $user = null, ?Tenant $tenant = null): self
     {
         $user ??= User::factory()->create();
-        $tenant = Tenant::factory()->create();
+        $tenant ??= Tenant::factory()->create();
         $roleId = strtolower((string) Str::ulid());
-        DB::table('roles')->insert(['id' => $roleId, 'tenant_id' => $tenant->id, 'name' => 'fixture-role']);
+        DB::table('roles')->insert(['id' => $roleId, 'tenant_id' => $tenant->id, 'name' => 'fixture-role-'.$roleId]);
         DB::table('memberships')->insert(['tenant_id' => $tenant->id, 'user_id' => $user->id, 'role_id' => $roleId]);
 
         foreach ($permissions as $permission) {

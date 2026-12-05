@@ -19,7 +19,8 @@ final class RevokeToken
         $tenantId = substr((string) $ability, 7);
 
         DB::transaction(function () use ($user, $current, $tenantId): void {
-            if ($current->delete() && Str::isUlid($tenantId)) {
+            $removed = $user->tokens()->whereKey($current->getKey())->delete();
+            if ($removed === 1 && Str::isUlid($tenantId)) {
                 $this->context->run($tenantId, fn () => $this->audit->record($user->getKey(), 'identity.token.revoked', (string) $current->getKey()));
             }
         });
