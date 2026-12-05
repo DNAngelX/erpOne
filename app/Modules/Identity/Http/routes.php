@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Identity\Http\CurrentIdentityController;
+use App\Modules\Identity\Http\RoleController;
 use App\Modules\Identity\Http\SessionController;
 use Illuminate\Support\Facades\Route;
 
@@ -9,3 +10,6 @@ Route::delete('tokens/current', [SessionController::class, 'destroy'])->middlewa
 Route::get('me', CurrentIdentityController::class)
     ->middleware(['auth:sanctum', 'throttle:foundation-api', 'tenant', 'permission:identity.me.read'])
     ->name('me');
+Route::get('roles', [RoleController::class, 'index'])
+    ->middleware(['auth:sanctum', 'throttle:foundation-api', 'tenant', 'permission:identity.roles.read'])
+    ->name('roles.index');

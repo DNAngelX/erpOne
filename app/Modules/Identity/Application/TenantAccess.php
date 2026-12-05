@@ -2,7 +2,9 @@
 
 namespace App\Modules\Identity\Application;
 
+use App\Modules\Identity\Domain\RolePermission;
 use Illuminate\Database\Query\Builder;
+use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
 final class TenantAccess
@@ -11,12 +13,23 @@ final class TenantAccess
     {
         $membership = self::membership($userId, $tenantId);
 
-        if ($permission !== null) {
-            $membership->join('role_permissions', 'role_permissions.role_id', '=', 'memberships.role_id')
-                ->where('role_permissions.permission', $permission);
+        if ($permission === null) {
+            return $membership->exists();
         }
 
-        return $membership->exists();
+        $grants = $membership
+            ->leftJoin('roles', function (JoinClause $join): void {
+                $join->on('roles.id', '=', 'memberships.role_id')
+                    ->on('roles.tenant_id', '=', 'memberships.tenant_id');
+            })
+            ->leftJoin('role_permissions', function (JoinClause $join) use ($permission): void {
+                $join->on('role_permissions.role_id', '=', 'roles.id')
+                    ->where('role_permissions.permission', '=', $permission);
+            })
+            ->limit(2)
+            ->pluck('role_permissions.permission');
+
+        return RolePermission::allows($grants->all());
     }
 
     private static function membership(int $userId, string $tenantId): Builder
