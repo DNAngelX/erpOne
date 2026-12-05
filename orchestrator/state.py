@@ -1003,9 +1003,24 @@ class State:
                 if self.integration_allowed(db,row):
                     meta=self.get(db,"candidate."+row["id"])
                     if self.config["backend"]=="codex":
-                        meta={**meta,"pull_request":self.get(db,"github_pr."+row["id"])["number"]}
+                        pr=self.get(db,"github_pr."+row["id"]) or {}
+                        meta={**meta,"pull_request":pr.get("number")}
                     candidates.append((dict(row),meta))
             return candidates
+
+    def register_github_pr(self, task, number):
+        if type(number) is not int or number < 1:
+            raise ValueError("Invalid GitHub pull request number.")
+        with self.connect(True) as db:
+            row=db.execute("SELECT * FROM tasks WHERE id=?",(task["id"],)).fetchone()
+            if (not row or row["status"]!="awaiting_integration" or row["sha"]!=task["sha"]
+                or not self.integration_allowed(db,row)):
+                raise ValueError("Candidate is no longer authorized for integration.")
+            key="github_pr."+task["id"]
+            binding={"candidate":task["sha"],"number":number}
+            if self.get(db,key) not in (None,binding):
+                raise ValueError("Candidate is already registered to another PR.")
+            self.put(db,key,binding)
 
     def integration_allowed(self, db, task):
         mode = self.get(db, "mode")
@@ -1030,7 +1045,8 @@ class State:
                 return False
         if self.config["backend"]=="codex":
             pr=self.get(db,"github_pr."+task["id"]) or {}
-            return bool(self.config.get("github") and pr.get("candidate")==task["sha"] and pr.get("number"))
+            return bool(self.config.get("github") and (self.config["auto_integrate"]
+                        or (pr.get("candidate")==task["sha"] and pr.get("number"))))
         return self.config["auto_integrate"] or self.get(db,"approve."+task["id"]) == task["sha"]
 
     def check_remote_evidence(self, db, task, sha, meta):
@@ -1042,6 +1058,7 @@ class State:
         evidence=meta.get("github") or {}
         if (not github or evidence.get("repository")!=github["repository"] or evidence.get("branch")!=BASE
             or evidence.get("candidate")!=task["sha"] or evidence.get("merge")!=sha
+            or evidence.get("base")!=meta.get("base") or evidence.get("phase")!=meta.get("review")
             or evidence.get("pull_request")!=pr.get("number") or pr.get("candidate")!=task["sha"]
             or (evidence.get("protection") or {}).get("kind") not in {"ruleset","classic"} or not evidence.get("reviews")
             or set(evidence.get("checks",{}))!=CHECKS or not all(evidence["checks"].values())):

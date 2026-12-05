@@ -83,6 +83,15 @@ class Git:
         if self.git("rev-parse","FETCH_HEAD").stdout.strip()!=expected:
             raise GitHubPending("GitHub main moved while collecting integration evidence.")
 
+    def publish_candidate(self, gate, candidate):
+        branch="erp-candidate/"+candidate
+        pushed=self.git("-c","http.followRedirects=false","push","--no-follow-tags",
+                        f"https://github.com/{gate.repo}.git",candidate+":refs/heads/"+branch,
+                        check=False,auth=gate.git_auth())
+        if pushed.returncode:
+            raise GitHubPending("GitHub candidate push failed. Verify the coordinator's repository write access.")
+        return branch
+
     def current(self):
         return self.git("rev-parse","--verify",self.ref).stdout.strip()
 
@@ -767,7 +776,32 @@ class Coordinator:
             revision=expected
             if self.cfg["backend"]=="codex":
                 gate=GitHubGate(self.cfg["github"])
-                receipt=gate.merged_candidate(meta["pull_request"],task["sha"])
+                candidate=task["sha"]
+                parent=self.git.git("rev-parse",candidate+"^1").stdout.strip()
+                if parent!=expected or meta.get("base",parent)!=expected:
+                    raise PhaseError("integration","Candidate must be tested and reviewed again on the current integration base.")
+                number=meta.get("pull_request")
+                if not number:
+                    tip,_=gate.protected_tip()
+                    if tip!=expected:
+                        raise GitHubPending("GitHub main differs from the current local integration base.")
+                    branch="erp-candidate/"+candidate
+                    number=gate.find_candidate_pr(branch)
+                    if not number:
+                        self.git.publish_candidate(gate,candidate)
+                        number=gate.create_candidate_pr(branch)
+                    self.state.register_github_pr(task,number)
+                pr=gate.candidate_pr(number,candidate)
+                if pr.get("merged") is not True:
+                    tip,_=gate.protected_tip()
+                    if tip!=expected or pr.get("state")!="open" or pr["base"]["sha"]!=expected or pr.get("draft"):
+                        raise GitHubPending("GitHub PR must be open and based on the exact current integration commit.")
+                    self.state.register_github_pr(task,number)
+                    gate.review_receipt(pr,expected,meta["review"],publish=True)
+                    if not self.cfg["auto_integrate"]:
+                        raise GitHubPending("The reviewed PR is awaiting a protected GitHub merge.")
+                    gate.merge_when_checked(pr,expected,meta["review"])
+                receipt=gate.merged_candidate(number,candidate,expected,meta["review"])
                 revision=receipt["merge"]
                 self.git.fetch_github_main(gate,revision)
                 parents=self.git.git("rev-list","--parents","-n","1",revision).stdout.split()
@@ -776,7 +810,7 @@ class Coordinator:
                 tree=self.git.git("merge-tree","--write-tree",expected,task["sha"],check=False)
                 if tree.returncode or tree.stdout.strip()!=self.git.git("rev-parse",revision+"^{tree}").stdout.strip():
                     raise GitHubPending("GitHub merge content differs from the reviewed candidate merged on the current base.")
-                meta={**meta,"github":receipt}
+                meta={**meta,"base":expected,"github":receipt}
             with self.git.checkout("integrate-"+digest([task["id"],task["sha"],time.time()])[:20],revision) as work:
                 if self.cfg["backend"]!="codex":
                     merged=self.git.git("merge","--no-ff","--no-edit",task["sha"],cwd=work,check=False)
@@ -911,6 +945,8 @@ class Coordinator:
                             if shutdown is not None and shutdown.is_set():
                                 break
                             self.integrate(task,meta)
+                            if self.cfg["backend"]=="codex" and self.cfg["auto_integrate"]:
+                                break
                         for i in range(min(count,self.cfg["max_workers"]) if not limit else 0):
                             if shutdown is not None and shutdown.is_set():
                                 break

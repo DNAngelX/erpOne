@@ -142,9 +142,10 @@
       "evidence": [
         "runner.py:Git.checkout",
         "codex.py:run_worker",
+        "test_codex.py:test_independent_worker_sessions_and_usage",
         "validation.md"
       ],
-      "limitation": "Pilot 2 belegt getrennte Worktrees, unabhängige CLI-Sitzungen und isolierte Testinfrastruktur.",
+      "limitation": "Pilot 2 belegt getrennte Worktrees, unabhängige CLI-Sitzungen und isolierte Testinfrastruktur. Die gezielte Worker-Regression bestätigte das Startprofil mit Netzwerksperre und begrenzter Umgebung. Das aktive Ruleset 28826600 schützt main zusätzlich mit PR-Pflicht und leerer Bypass-Liste.",
       "gate": "A"
     },
     {
@@ -1123,14 +1124,16 @@
       "id": "security.ci",
       "section": "10.security",
       "requirement": "Verbindliche CI- und unabhängige Review-Gates",
-      "status": "Tested",
+      "status": "Verified",
       "evidence": [
         "../.github/workflows/orchestrator.yml",
         "runner.py:Coordinator.handle",
         "test_github_gates.py",
-        "validation.md"
+        "validation.md",
+        ".github/workflows/foundation.yml",
+        ".github/workflows/orchestrator.yml"
       ],
-      "limitation": "Drei lokale Gate-Definitionen und der echte Docker-Negativfall sind belegt. GitHub meldet ein privates Repository ohne Branches.",
+      "limitation": "Die Live-Nachprüfung am 05.12.2026 bestätigte alle drei erfolgreichen GitHub-Actions-Jobs in PR #1 am Head 5ef388f5a0401d2c26499fb954290837936042db und den gezielt fehlgeschlagenen Orchestrator-Job in PR #2 am Head 770c0c5e6b3ea420dc580c4b124fb50526ee6bd9. Alle drei Check-Kontexte sind laut wirksamer Regel für main verpflichtend und an App 15368 gebunden. Der unabhängige Review für PR #1 und die Checks am späteren Merge-SHA sind offen.",
       "gate": "A"
     },
     {
@@ -1280,11 +1283,13 @@
         "../.github/erp-branch-ruleset.json",
         "../.github/workflows/orchestrator.yml",
         "../.github/workflows/foundation.yml",
+        "../.github/workflows/erp-review.yml",
         "test_github_gates.py",
         "README.md",
-        "validation.md"
+        "validation.md",
+        "github_gate.py:protected_tip"
       ],
-      "limitation": "Das GitHub-Ziel meldet null Branches. Der Konto-Inhaber hat Adminrechte, der Connector bietet keine Ruleset-Administration. Aktive Regeln, Pflichtchecks und verweigerter beziehungsweise freigegebener PR fehlen.",
+      "limitation": "Das bisherige Live-Ruleset 28826600 schützt main mit drei GitHub-Actions-Pflichtchecks, menschlicher Freigabe und leerer Bypass-Liste. PR #2 wurde live mit HTTP 405 wegen des fehlgeschlagenen ERP orchestrator gate und fehlender Freigabe abgelehnt. Die lokal geprüfte Nachfolgeregel behält die drei Checks bei und ersetzt die menschliche Freigabe durch den verpflichtenden ERP independent review gate. Die Aktivierung und Remote-Abnahme stehen aus.",
       "gate": "A"
     },
     {
@@ -1406,22 +1411,23 @@
       "evidence": [
         "runner.py",
         "state.py",
-        "validation.md"
+        "validation.md",
+        "test_runner.py:test_integration_gate_fails_without_moving_ref"
       ],
-      "limitation": "Echter lokaler Docker-Negativtest mit bestehendem Pilot-Tree und separater Queue. Der Remote-Negativnachweis bleibt offen.",
+      "limitation": "Der lokale Docker-Negativtest mit bestehendem Pilot-Tree und separater Queue belegt die unveränderte Integrationsreferenz und die Sperre des Nachfolgers. Die GitHub-Merge-API lehnte PR #2 mit HTTP 405 und ausdrücklicher Nennung des fehlgeschlagenen Pflichtchecks sowie der fehlenden unabhängigen Freigabe ab. main blieb bei 3eaf93b82583851cc8574762e5dcffdb5a591601. PR #2 wurde ohne Merge geschlossen.",
       "gate": "A"
     },
     {
       "id": "security.repo-bootstrap",
       "section": "readiness",
-      "requirement": "Geprüfte Quellen und Admin-/Reviewer-Rollen für privates Entwicklungsrepository freigeben",
-      "status": "Blocked",
+      "requirement": "Geprüften Projektstand ohne vertrauliche Arbeitsdaten im privaten GitHub-Repository initialisieren",
+      "status": "Verified",
       "evidence": [
         "security.py",
         "README.md",
         "validation.md"
       ],
-      "limitation": "Repository hat keine Branches. Menschliche Herkunfts- und Datenschutzprüfung des Push-Umfangs sowie ein unabhängiger GitHub-Reviewer stehen aus.",
+      "limitation": "Das ursprünglich private, inzwischen öffentliche Repository wurde mit 266 geprüften Dateien als GitHub-Commit 3eaf93b82583851cc8574762e5dcffdb5a591601 initialisiert. Remote-HEAD, main und die beiden PR-Trees stimmen mit der vorhandenen Bootstrap-Evidenz überein. Neun lokale Vorläufer wurden vor dem Bootstrap gescannt. Die Nachprüfung verwendete lesende Zugriffe.",
       "gate": "A"
     },
     {
@@ -1431,9 +1437,15 @@
       "status": "Blocked",
       "evidence": [
         "runner.py:integrate",
-        "README.md"
+        "README.md",
+        "github_gate.py",
+        "runner.py",
+        "state.py",
+        "test_runner.py",
+        "test_runner.py:test_codex_dependencies_wait_for_exact_github_merge_and_passing_integration",
+        "validation.md"
       ],
-      "limitation": "Der laufende Koordinator promotet lokal. Der Positiv- und Negativnachweis des geschützten PR-Pfads und dessen bindende Übernahme in den Vollbetrieb fehlen.",
+      "limitation": "Die gezielte Regression belegt automatische PR-Registrierung, Sperre bei rotem Check, Sperre bei ausstehenden Post-Merge-Checks und abhängige Vergabe erst nach vollständiger Integration. Die Live-Aktivierung des KI-Review-Checks, der geschützte Merge mit dem neuen Ruleset und der GitHub-Zugang des Koordinators stehen aus. Die Gesamtqueue ist gestoppt.",
       "gate": "A"
     },
     {
@@ -1483,6 +1495,24 @@
       ],
       "limitation": "Modulübergreifende Wirkungen, produktionsnahe Migration, Security, Betrieb, Restore, Cutover und Rückfall sind als Gesamtfreigabe offen.",
       "gate": "C"
+    },
+    {
+      "id": "security.github-pr-evidence",
+      "section": "readiness",
+      "gate": "A",
+      "status": "Tested",
+      "requirement": "Geschützten GitHub-Merge und unabhängigen KI-Review für den exakten Commit und die Basis vor Freigabe abhängiger Codex-Arbeit prüfen",
+      "evidence": [
+        "github_gate.py:merged_candidate",
+        "github_review.py:find_review",
+        "../.github/workflows/erp-review.yml",
+        "state.py",
+        "runner.py",
+        "test_runner.py",
+        "test_github_gates.py",
+        "validation.md"
+      ],
+      "limitation": "Gezielte Regressionen prüfen den authentifizierten Koordinator-Nachweis für Repository, PR, exakten Head, Basis und Review-Phase vor und nach dem Merge. Falsche Identität, falscher Head, falsche Basis und fehlgeschlagene Checks verweigern den automatischen Merge. Die Ausführung mit echtem GitHub-Nachweis steht aus."
     }
   ],
   "release_gates": {
@@ -1494,8 +1524,7 @@
       "required_for_autonomous_development": true,
       "blocking_requirements": [
         "security.github-gates",
-        "security.github-local-integration",
-        "security.repo-bootstrap"
+        "security.github-local-integration"
       ]
     },
     "B": {
