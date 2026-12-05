@@ -770,6 +770,7 @@ class Coordinator:
         if self.cfg["backend"]=="codex" and self.github_retry.get(task["id"],0)>time.monotonic():
             return
         expected=self.git.current()
+        remote_merged=False
         try:
             self.state.require_candidate_evidence(task["id"],task["sha"],meta)
             self.git.assert_detached_ref()
@@ -792,7 +793,8 @@ class Coordinator:
                         number=gate.create_candidate_pr(branch)
                     self.state.register_github_pr(task,number)
                 pr=gate.candidate_pr(number,candidate)
-                if pr.get("merged") is not True:
+                remote_merged=pr.get("merged") is True
+                if not remote_merged:
                     tip,_=gate.protected_tip()
                     if tip!=expected or pr.get("state")!="open" or pr["base"]["sha"]!=expected or pr.get("draft"):
                         raise GitHubPending("GitHub PR must be open and based on the exact current integration commit.")
@@ -800,7 +802,9 @@ class Coordinator:
                     gate.review_receipt(pr,expected,meta["review"],publish=True)
                     if not self.cfg["auto_integrate"]:
                         raise GitHubPending("The reviewed PR is awaiting a protected GitHub merge.")
-                    gate.merge_when_checked(pr,expected,meta["review"])
+                    gate.merge_when_checked(pr,expected,meta["review"],
+                                            lambda dispatch:self.state.dispatch_github_merge(task,number,meta["review"],dispatch))
+                    remote_merged=True
                 receipt=gate.merged_candidate(number,candidate,expected,meta["review"])
                 revision=receipt["merge"]
                 self.git.fetch_github_main(gate,revision)
@@ -824,17 +828,19 @@ class Coordinator:
                     raise PhaseError("integration","Integration gate modified tracked files.")
                 self.state.promote(task,expected,sha,lambda:self.git.git("update-ref",self.git.ref,sha,expected),meta)
                 self.github_retry.pop(task["id"],None)
-        except GitHubPending as exc:
-            self.github_retry[task["id"]]=time.monotonic()+30
-            with self.state.connect(True) as db:
-                key="github_wait."+task["id"]
-                waiting={"candidate":task["sha"],"reason":str(exc)}
-                if self.state.get(db,key)!=waiting:
-                    self.state.put(db,key,waiting)
-                    self.state.event(db,"github_integration_waiting",task["id"],waiting)
         except (PhaseError,ValueError,RuntimeError,OSError) as exc:
-            self.state.recover_promotion(self.git.current())
-            self.state.integration_failure(task,text(exc,400))
+            if not isinstance(exc,GitHubPending):
+                self.state.recover_promotion(self.git.current())
+            if isinstance(exc,GitHubPending) or remote_merged:
+                self.github_retry[task["id"]]=time.monotonic()+30
+                with self.state.connect(True) as db:
+                    key="github_wait."+task["id"]
+                    waiting={"candidate":task["sha"],"reason":text(exc,400)}
+                    if self.state.get(db,key)!=waiting:
+                        self.state.put(db,key,waiting)
+                        self.state.event(db,"github_integration_waiting",task["id"],waiting)
+            else:
+                self.state.integration_failure(task,text(exc,400))
 
     def periodic(self):
         period=self.cfg["coverage_review_seconds"]

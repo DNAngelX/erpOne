@@ -35,6 +35,14 @@
           {"context": "ERP independent review gate", "integration_id": 15368}
         ]
       }
+    },
+    {
+      "type": "workflows",
+      "parameters": {
+        "workflows": [
+          {"repository_id": 1484187489, "path": ".github/workflows/erp-review.yml", "ref": "refs/heads/gate-a/independent-ai-review"}
+        ]
+      }
     }
   ]
 }

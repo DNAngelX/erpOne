@@ -1022,6 +1022,17 @@ class State:
                 raise ValueError("Candidate is already registered to another PR.")
             self.put(db,key,binding)
 
+    def dispatch_github_merge(self, task, number, phase, dispatch):
+        from .github_gate import GitHubPending
+        with self.connect(True) as db:
+            row=db.execute("SELECT * FROM tasks WHERE id=?",(task["id"],)).fetchone()
+            if (not self.config["auto_integrate"] or not row or row["status"]!="awaiting_integration"
+                or row["sha"]!=task["sha"] or not self.integration_allowed(db,row)
+                or self.get(db,"github_pr."+task["id"])!={"candidate":task["sha"],"number":number}):
+                raise GitHubPending("The queue no longer authorizes this automatic merge.")
+            self.check_candidate_evidence(db,task["id"],task["sha"],{"review":phase})
+            return dispatch()
+
     def integration_allowed(self, db, task):
         mode = self.get(db, "mode")
         if mode not in {"running", "pilot"} or self.get(db,"recovery_required"):
@@ -1060,7 +1071,7 @@ class State:
             or evidence.get("candidate")!=task["sha"] or evidence.get("merge")!=sha
             or evidence.get("base")!=meta.get("base") or evidence.get("phase")!=meta.get("review")
             or evidence.get("pull_request")!=pr.get("number") or pr.get("candidate")!=task["sha"]
-            or (evidence.get("protection") or {}).get("kind") not in {"ruleset","classic"} or not evidence.get("reviews")
+            or (evidence.get("protection") or {}).get("kind") != "ruleset" or not evidence.get("reviews")
             or set(evidence.get("checks",{}))!=CHECKS or not all(evidence["checks"].values())):
             raise ValueError("Promotion requires the registered protected GitHub PR and exact successful merge checks.")
 

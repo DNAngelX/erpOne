@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from .github_review import REVIEW_CHECK, find_review, review_body
+from .github_review import REVIEW_CHECK, REVIEW_WORKFLOW, find_review, review_body
 
 CHECKS = frozenset({"ERP contract gate", "ERP foundation gate", "ERP orchestrator gate", REVIEW_CHECK})
 ACTIONS_APP = 15368
@@ -58,7 +58,10 @@ class GitHubGate:
 
     def request(self, path, method="GET", body=None):
         suffix = "/" + path if path else ""
-        request = Request(f"https://api.github.com/repos/{self.repo}{suffix}", method=method,
+        return self._request(f"https://api.github.com/repos/{self.repo}{suffix}", method, body)
+
+    def _request(self, url, method, body):
+        request = Request(url, method=method,
                           data=json.dumps(body).encode() if body is not None else None, headers={
             "Authorization": "Bearer " + self.token,
             "Accept": "application/vnd.github+json",
@@ -80,49 +83,27 @@ class GitHubGate:
         if branch.get("protected") is not True or not SHA.fullmatch(tip):
             raise GitHubPending("GitHub main is absent or unprotected.")
         rules = self.get("rules/branches/" + BASE)
+        repository_id = self.get("")["id"]
         for rule_id in {rule.get("ruleset_id") for rule in rules if type(rule.get("ruleset_id")) is int}:
             try:
                 ruleset = self.get(f"rulesets/{rule_id}")
             except GitHubPending:
                 continue
             active_types = {r["type"] for r in rules if r.get("ruleset_id") == rule_id}
-            if self.matches_ruleset(ruleset) and {
-                "deletion", "non_fast_forward", "pull_request", "required_status_checks"
+            if self.matches_ruleset(ruleset, repository_id) and {
+                "deletion", "non_fast_forward", "pull_request", "required_status_checks", "workflows"
             } <= active_types:
                 return tip, {"kind":"ruleset","id":rule_id}
-        try:
-            protection = self.get("branches/" + BASE + "/protection")
-        except GitHubPending:
-            protection = {}
-        if self.matches_branch_protection(protection):
-            return tip, {"kind":"classic"}
-        raise GitHubPending("GitHub main lacks a verifiable ERP protection policy without bypass.")
+        raise GitHubPending("GitHub main lacks ERP protection with a pinned review workflow and an empty bypass list.")
 
     @staticmethod
-    def matches_branch_protection(protection):
-        reviews=protection.get("required_pull_request_reviews") or {}
-        status=protection.get("required_status_checks") or {}
-        return (
-            all((protection.get(key) or {}).get("enabled") is True
-                for key in ("enforce_admins","required_conversation_resolution"))
-            and all((protection.get(key) or {}).get("enabled") is False
-                    for key in ("allow_force_pushes","allow_deletions"))
-            and reviews.get("required_approving_review_count") == 0
-            and reviews.get("require_code_owner_reviews") is False
-            and reviews.get("require_last_push_approval") is False
-            and not any((reviews.get("bypass_pull_request_allowances") or {}).values())
-            and status.get("strict") is True
-            and {(item["context"],item.get("app_id")) for item in status.get("checks",[])}
-                >= {(name,ACTIONS_APP) for name in CHECKS}
-        )
-
-    @staticmethod
-    def matches_ruleset(ruleset):
+    def matches_ruleset(ruleset, repository_id):
         if ruleset.get("enforcement") != "active" or ruleset.get("bypass_actors") != []:
             return False
         rules = {rule["type"]: rule.get("parameters", {}) for rule in ruleset.get("rules", [])}
         pr = rules.get("pull_request", {})
         checks = rules.get("required_status_checks", {})
+        workflows = rules.get("workflows", {}).get("workflows", [])
         return (
             {"deletion", "non_fast_forward"} <= rules.keys()
             and pr.get("required_approving_review_count") == 0
@@ -134,6 +115,8 @@ class GitHubGate:
             and checks.get("strict_required_status_checks_policy") is True
             and {(item["context"], item.get("integration_id")) for item in checks.get("required_status_checks", [])}
                 >= {(name, ACTIONS_APP) for name in CHECKS}
+            and any(workflow.get("repository_id") == repository_id and workflow.get("path") == REVIEW_WORKFLOW
+                    and SHA.fullmatch(workflow.get("sha") or "") for workflow in workflows)
         )
 
     def checked_commit(self, sha, *, allow_missing=False):
@@ -179,7 +162,19 @@ class GitHubGate:
             raise GitHubPending("GitHub PR base or exact reviewed candidate does not match the queue.")
         return pr
 
-    def review_receipt(self, pr, base, phase, *, publish=False):
+    def review_unedited(self, review):
+        node_id = review.get("node_id")
+        if not node_id:
+            return False
+        response = self._request("https://api.github.com/graphql", "POST", {
+            "query": "query($id:ID!){node(id:$id){... on PullRequestReview{lastEditedAt body}}}",
+            "variables": {"id": node_id},
+        })
+        node = (response.get("data") or {}).get("node") or {}
+        return (not response.get("errors") and "lastEditedAt" in node
+                and node["lastEditedAt"] is None and node.get("body") == review["body"])
+
+    def review_receipt(self, pr, base, phase=None, *, publish=False):
         owner = self.get("")["owner"]["id"]
         path = f"pulls/{pr['number']}/reviews"
         review = find_review(self.get(path + "?per_page=100"), pr, base, owner, phase)
@@ -190,11 +185,11 @@ class GitHubGate:
                 "body": review_body(self.repo, pr["number"], candidate, base, phase),
             })
             review = find_review([posted], pr, base, owner, phase)
-        if review is None:
+        if review is None or not self.review_unedited(review):
             raise GitHubPending("GitHub has no authenticated receipt for this exact independent review.")
-        return review
+        return review["id"]
 
-    def merge_when_checked(self, pr, base, phase):
+    def merge_when_checked(self, pr, base, phase, dispatch):
         candidate = pr["head"]["sha"]
         if pr["base"]["sha"] != base or pr.get("state") != "open" or pr.get("draft"):
             raise GitHubPending("GitHub PR must be open and based on the exact current integration commit.")
@@ -203,7 +198,9 @@ class GitHubGate:
         check_sha = pr.get("merge_commit_sha")
         if not check_sha or check_sha == candidate or self.checked_commit(check_sha, allow_missing=True) is None:
             self.checked_commit(candidate)
-        merged = self.request(f"pulls/{pr['number']}/merge", "PUT", {"sha": candidate, "merge_method": "merge"})
+        merged = dispatch(lambda: self.request(f"pulls/{pr['number']}/merge", "PUT", {
+            "sha": candidate, "merge_method": "merge",
+        }))
         if merged.get("merged") is not True:
             raise GitHubPending("GitHub has not merged the protected PR.")
 

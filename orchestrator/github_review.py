@@ -7,6 +7,8 @@ from pathlib import Path
 
 
 REVIEW_CHECK = "ERP independent review gate"
+REVIEW_WORKFLOW = ".github/workflows/erp-review.yml"
+REVIEW_BASES = {"main", "erp-orchestrator/integration"}
 
 
 def review_body(repository, number, candidate, base, phase):
@@ -41,12 +43,11 @@ def find_review(reviews, pull, base, owner, phase=None):
             continue
         expected = review_body(repository, pull["number"], candidate, base, body["phase"])
         if review["body"] == expected:
-            return review["id"]
+            return review
     return None
 
 
 def verify_workflow(gate, event, sha):
-    owner = gate.get("")["owner"]["id"]
     if "pull_request" in event:
         pull = gate.get(f"pulls/{event['pull_request']['number']}")
         if pull["state"] != "open" or pull["head"]["sha"] != event["pull_request"]["head"]["sha"]:
@@ -68,12 +69,13 @@ def verify_workflow(gate, event, sha):
         pull = gate.get(f"pulls/{pulls[0]['number']}")
         if not pull.get("merged_at") or pull.get("merged") is not True or pull.get("merge_commit_sha") != sha:
             raise ValueError("GitHub has no matching merge record.")
-    if (pull["base"]["ref"] != "main" or pull["base"]["repo"]["full_name"] != gate.repo
+    branch = pull["base"]["ref"]
+    if (branch not in REVIEW_BASES or pull["base"]["repo"]["full_name"] != gate.repo
         or (pull["head"].get("repo") or {}).get("full_name") != gate.repo):
-        raise ValueError("The review gate requires a same-repository pull request targeting main.")
-    reviews = gate.get(f"pulls/{pull['number']}/reviews?per_page=100")
-    if find_review(reviews, pull, base, owner) is None:
-        raise ValueError("Missing authenticated independent review for this exact PR head and base.")
+        raise ValueError("The review gate requires a same-repository pull request targeting a protected ERP branch.")
+    if "pull_request" not in event and event.get("ref") != "refs/heads/" + branch:
+        raise ValueError("The push event does not match the reviewed merge branch.")
+    gate.review_receipt(pull, base)
 
 
 if __name__ == "__main__":

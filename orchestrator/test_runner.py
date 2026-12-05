@@ -299,6 +299,12 @@ class RunnerTests(unittest.TestCase):
             runner.github_retry.clear()
             registered,=self.state.requested_integration()
             self.assertEqual(registered[1]["pull_request"],3)
+            with self.state.connect(True) as db:
+                self.state.put(db,"mode","stopped")
+            with self.assertRaises(GitHubPending):
+                self.state.dispatch_github_merge(registered[0],3,phase,lambda:self.fail("Merge dispatched after stop"))
+            with self.state.connect(True) as db:
+                self.state.put(db,"mode","pilot")
             remote.merge_when_checked.side_effect=None
             remote.merged_candidate.side_effect=GitHubPending("Post-merge checks pending.")
             runner.integrate(*registered)
@@ -308,6 +314,12 @@ class RunnerTests(unittest.TestCase):
             remote.candidate_pr.return_value={"merged":True}
             remote.merged_candidate.side_effect=None
             remote.merged_candidate.return_value=evidence
+            with patch.object(runner.git,"fetch_github_main"), patch.object(runner,"gates",side_effect=RuntimeError("local gate failed")):
+                runner.integrate(*registered)
+            self.assertEqual(runner.git.current(),base)
+            self.assertIsNone(self.state.claim("worker-2","pilot"))
+            self.assertEqual(self.state.requested_integration()[0][0]["sha"],candidate)
+            runner.github_retry.clear()
             with patch.object(runner.git,"fetch_github_main"), patch.object(runner,"gates") as gate:
                 gate.side_effect=lambda *args,**kwargs: self.state.record_test_run(
                     "one","integration",merged,time.time(),"passed",[],"fixture")

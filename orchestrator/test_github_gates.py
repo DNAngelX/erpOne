@@ -40,6 +40,7 @@ class GitHubGateTests(unittest.TestCase):
             self.assertIn("\n  pull_request:\n",workflow)
             if REVIEW_CHECK in workflow:
                 self.assertIn("\n  pull_request_review:\n",workflow)
+                self.assertIn("ref: ${{ github.workflow_sha }}",workflow)
             else:
                 self.assertIn("\n  merge_group:\n",workflow)
             self.assertNotIn("continue-on-error",workflow)
@@ -73,29 +74,20 @@ class GitHubGateTests(unittest.TestCase):
         gate=object.__new__(GitHubGate)
         tip="e"*40
         policy=json.loads((ROOT/".github/erp-branch-ruleset.json").read_text())
+        workflow=next(rule for rule in policy["rules"] if rule["type"]=="workflows")["parameters"]["workflows"][0]
+        repo={"id":workflow["repository_id"]}
+        workflow["sha"]="f"*40
         effective=[{"type":row["type"],"ruleset_id":12} for row in policy["rules"]]
-        with patch.object(gate,"get",side_effect=[{"protected":True,"commit":{"sha":tip}},effective,policy]):
+        branch={"protected":True,"commit":{"sha":tip}}
+        with patch.object(gate,"get",side_effect=[branch,effective,repo,policy]):
             self.assertEqual(gate.protected_tip(),(tip,{"kind":"ruleset","id":12}))
         for bypass in (None,[{"actor_id":1}]):
-            with (patch.object(gate,"get",side_effect=[{"protected":True,"commit":{"sha":tip}},
-                     effective,{**policy,"bypass_actors":bypass},{}]), self.assertRaises(GitHubPending)):
+            with (patch.object(gate,"get",side_effect=[branch,effective,repo,{**policy,"bypass_actors":bypass}]),
+                  self.assertRaises(GitHubPending)):
                 gate.protected_tip()
-
-    def test_classic_protection_is_verifiable_without_ruleset_write_access(self):
-        gate=object.__new__(GitHubGate)
-        main="e"*40
-        protection={"enforce_admins":{"enabled":True},"required_conversation_resolution":{"enabled":True},
-                    "allow_force_pushes":{"enabled":False},"allow_deletions":{"enabled":False},
-                    "required_pull_request_reviews":{"required_approving_review_count":0,"require_code_owner_reviews":False,
-                                                     "require_last_push_approval":False},
-                    "required_status_checks":{"strict":True,"checks":[{"context":name,"app_id":ACTIONS_APP}
-                                                                      for name in CHECKS]}}
-        with patch.object(gate,"get",side_effect=[{"protected":True,"commit":{"sha":main}},[],protection]):
-            self.assertEqual(gate.protected_tip(),(main,{"kind":"classic"}))
-        with patch.object(gate,"get",side_effect=[{"protected":True,"commit":{"sha":main}},[],
-                                                {**protection,"enforce_admins":{"enabled":False}}]):
-            with self.assertRaises(GitHubPending):
-                gate.protected_tip()
+        workflow.pop("sha")
+        with patch.object(gate,"get",side_effect=[branch,effective,repo,policy]), self.assertRaises(GitHubPending):
+            gate.protected_tip()
 
     def test_exact_owner_receipt_gates_pr_merge_and_post_merge_ci(self):
         gate = object.__new__(GitHubGate)
@@ -104,17 +96,18 @@ class GitHubGateTests(unittest.TestCase):
         pr = {"number": 1, "state": "open", "base": {"ref": "main", "sha": base, "repo": {"full_name": gate.repo}},
               "head": {"sha": candidate, "repo": {"full_name": gate.repo}}}
         receipt = {"id": 9, "state": "COMMENTED", "commit_id": candidate, "user": {"id": 5},
+                   "node_id": "fixture-review-node",
                    "author_association": "OWNER", "submitted_at": "2026-01-01T00:00:00Z",
                    "body": review_body(gate.repo, 1, candidate, base, 42)}
         entries = {"": {"owner": {"id": 5}}, "pulls/1": pr, "pulls/1/reviews?per_page=100": [receipt]}
-        with patch.object(gate,"get",side_effect=entries.__getitem__):
+        with patch.object(gate,"get",side_effect=entries.__getitem__), patch.object(gate,"review_unedited",return_value=True):
             self.assertEqual(gate.review_receipt(pr,base,42),9)
             with patch.object(gate,"checked_commit",side_effect=GitHubPending("CI failed")), patch.object(gate,"request") as write:
                 with self.assertRaises(GitHubPending):
-                    gate.merge_when_checked(pr,base,42)
+                    gate.merge_when_checked(pr,base,42,lambda dispatch:dispatch())
                 write.assert_not_called()
             with patch.object(gate,"checked_commit") as checks, patch.object(gate,"request",return_value={"merged":True}) as write:
-                gate.merge_when_checked(pr,base,42)
+                gate.merge_when_checked(pr,base,42,lambda dispatch:dispatch())
                 checks.assert_called_once_with(candidate)
                 write.assert_called_once_with("pulls/1/merge","PUT",{"sha":candidate,"merge_method":"merge"})
             verify_workflow(gate,{"pull_request":pr},candidate)
@@ -125,13 +118,17 @@ class GitHubGateTests(unittest.TestCase):
         entries["pulls/1/reviews?per_page=100"] = [{**receipt,"user":{"id":6}}]
         with patch.object(gate,"get",side_effect=entries.__getitem__):
             with patch.object(gate,"request") as write, self.assertRaises(GitHubPending):
-                gate.merge_when_checked(pr,base,42)
+                gate.merge_when_checked(pr,base,42,lambda dispatch:dispatch())
             write.assert_not_called()
-            with self.assertRaisesRegex(ValueError,"Missing authenticated independent review"):
+            with self.assertRaisesRegex(GitHubPending,"no authenticated receipt"):
                 verify_workflow(gate,{"pull_request":pr},candidate)
         entries.update({"pulls/1": {**pr,"merged":True,"merged_at":"2026-01-01T00:01:00Z","merge_commit_sha":merged},
                         "pulls/1/reviews?per_page=100": [receipt],
                         f"git/commits/{merged}": {"parents":[{"sha":base},{"sha":candidate}]},
                         f"commits/{merged}/pulls?per_page=100": [{**pr,"merge_commit_sha":merged}]})
-        with patch.object(gate,"get",side_effect=entries.__getitem__):
+        with patch.object(gate,"get",side_effect=entries.__getitem__), patch.object(gate,"_request") as graphql:
+            graphql.return_value={"data":{"node":{"body":receipt["body"],"lastEditedAt":None}}}
             verify_workflow(gate,{"ref":"refs/heads/main"},merged)
+            graphql.return_value["data"]["node"]["lastEditedAt"]="2026-01-01T00:02:00Z"
+            with self.assertRaises(GitHubPending):
+                verify_workflow(gate,{"ref":"refs/heads/main"},merged)

@@ -1289,7 +1289,7 @@
         "validation.md",
         "github_gate.py:protected_tip"
       ],
-      "limitation": "Das bisherige Live-Ruleset 28826600 schützt main mit drei GitHub-Actions-Pflichtchecks, menschlicher Freigabe und leerer Bypass-Liste. PR #2 wurde live mit HTTP 405 wegen des fehlgeschlagenen ERP orchestrator gate und fehlender Freigabe abgelehnt. Die lokal geprüfte Nachfolgeregel behält die drei Checks bei und ersetzt die menschliche Freigabe durch den verpflichtenden ERP independent review gate. Die Aktivierung und Remote-Abnahme stehen aus.",
+      "limitation": "Das bisherige Live-Ruleset 28826600 schützt main mit drei GitHub-Actions-Pflichtchecks, menschlicher Freigabe und leerer Bypass-Liste. PR #2 wurde live mit HTTP 405 wegen des fehlgeschlagenen ERP orchestrator gate und fehlender Freigabe abgelehnt. Die Nachfolgeregel behält die drei Checks bei und verlangt den unabhängigen Review zusätzlich durch einen auf eine geprüfte SHA festgelegten Workflow. Die Aktivierung dieser Regel und die Remote-Abnahme stehen aus.",
       "gate": "A"
     },
     {
@@ -1445,7 +1445,7 @@
         "test_runner.py:test_codex_dependencies_wait_for_exact_github_merge_and_passing_integration",
         "validation.md"
       ],
-      "limitation": "Die gezielte Regression belegt automatische PR-Registrierung, Sperre bei rotem Check, Sperre bei ausstehenden Post-Merge-Checks und abhängige Vergabe erst nach vollständiger Integration. Die Live-Aktivierung des KI-Review-Checks, der geschützte Merge mit dem neuen Ruleset und der GitHub-Zugang des Koordinators stehen aus. Die Gesamtqueue ist gestoppt.",
+      "limitation": "Die gezielte Regression belegt automatische PR-Registrierung, Merge-Sperre bei Stopp oder roten Checks, Sperre bei ausstehenden Post-Merge-Checks und Wiederprüfung nach lokalem Fehler am bereits gemergten Commit. Abhängige Arbeit wird erst nach vollständiger Integration vergeben. Die Live-Aktivierung des festgelegten Workflows, der geschützte Merge und der GitHub-Zugang des Koordinators stehen aus. Die Gesamtqueue ist gestoppt.",
       "gate": "A"
     },
     {
@@ -1512,7 +1512,7 @@
         "test_github_gates.py",
         "validation.md"
       ],
-      "limitation": "Gezielte Regressionen prüfen den authentifizierten Koordinator-Nachweis für Repository, PR, exakten Head, Basis und Review-Phase vor und nach dem Merge. Falsche Identität, falscher Head, falsche Basis und fehlgeschlagene Checks verweigern den automatischen Merge. Die Ausführung mit echtem GitHub-Nachweis steht aus."
+      "limitation": "Gezielte Regressionen prüfen den authentifizierten unveränderten Koordinator-Nachweis für Repository, PR, exakten Head, Basis und Review-Phase vor und nach dem Merge. Falsche Identität, falscher Head, falsche Basis, nachträglich editierte Nachweise und fehlgeschlagene Checks verweigern den automatischen Merge. Der Koordinator verlangt den serverseitig festgelegten Workflow-Commit. Die Ausführung mit echtem GitHub-Nachweis steht aus."
     }
   ],
   "release_gates": {
