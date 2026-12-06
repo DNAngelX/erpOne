@@ -1,0 +1,44 @@
+{
+  "name": "@erpone/frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": "^24.11.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit",
+    "api:generate": "openapi-typescript contracts/native-v1.json -o src/api/generated.ts",
+    "api:check": "openapi-typescript contracts/native-v1.json --check -o src/api/generated.ts && node scripts/check-contract.mjs",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "check": "npm run api:check && npm run build && npm test",
+    "plan:inspect": "node scripts/inspect-plan.mjs",
+    "test:native": "node tests/native/verify.mjs"
+  },
+  "dependencies": {
+    "@lucide/vue": "1.88.0",
+    "@primeuix/themes": "2.0.3",
+    "@tanstack/vue-query": "5.108.6",
+    "openapi-fetch": "0.17.0",
+    "pinia": "4.1.0",
+    "primevue": "4.5.5",
+    "vue": "3.5.47",
+    "vue-i18n": "11.4.26",
+    "vue-router": "5.6.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "@vitejs/plugin-vue": "6.1.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vite": "8.4.1",
+    "vitest": "5.1.2",
+    "vue-tsc": "3.4.0"
+  }
+}

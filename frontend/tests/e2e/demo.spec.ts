@@ -1,0 +1,132 @@
+import AxeBuilder from '@axe-core/playwright'
+import { expect, test } from '@playwright/test'
+
+test.beforeEach(async ({ page }) => {
+    await page.route('**/api/v1/**', () => {
+        throw new Error('The component demo must be isolated from ERP requests')
+    })
+    await page.goto('/design-system')
+    await expect(page.getByRole('heading', { name: 'Komponenten-Demo' })).toBeVisible()
+    await expect(page.getByText('Synthetische Daten')).toBeVisible()
+})
+
+test('browses, sorts, filters and persists table preferences', async ({ page }) => {
+    await expect(page.getByText('1–10 von 1280')).toBeVisible()
+    await page.getByRole('button', { name: 'Weiter' }).click()
+    await expect(page.getByText('11–20 von 1280')).toBeVisible()
+    await page.getByRole('button', { name: 'Sortieren nach Bestand' }).click()
+    await expect(page.getByRole('columnheader', { name: 'Sortieren nach Bestand' })).toHaveAttribute(
+        'aria-sort',
+        'ascending',
+    )
+    await page.getByRole('button', { name: 'Filter', exact: true }).click()
+    await page.getByLabel('Artikel oder Nummer').fill('ART-7301')
+    await page.getByLabel('Mindestbestand').fill('36')
+    await page.getByRole('button', { name: 'Anwenden' }).click()
+    await expect(page.getByRole('row')).toHaveCount(2)
+    await page.getByRole('textbox', { name: 'Name der Ansicht' }).fill('Meine Liste')
+    await page.getByRole('button', { name: 'Ansicht speichern' }).click()
+    await page.getByRole('button', { name: 'Spalten', exact: true }).click()
+    await page.getByRole('button', { name: 'Bestand nach oben' }).click()
+    const labels = await page.getByRole('columnheader').allTextContents()
+    expect(labels.indexOf('Bestand')).toBeLessThan(labels.indexOf('Lager'))
+    await page.getByRole('checkbox', { name: 'Aktualisiert' }).uncheck()
+    await expect(page.getByRole('columnheader', { name: /Aktualisiert/ })).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('columnheader', { name: /Aktualisiert/ })).toHaveCount(0)
+    await page.getByRole('button', { name: 'Filter', exact: true }).click()
+    await page.getByLabel('Gespeicherte Filter').selectOption('Meine Liste')
+    await expect(page.getByRole('row')).toHaveCount(2)
+})
+
+test('validates forms and performs keyboard editing, batch updates and audit', async ({ page }) => {
+    const edit = page.getByRole('button', { name: 'Bearbeiten · Leinenhemd Oslo' })
+    await edit.focus()
+    await page.keyboard.press('Enter')
+    const editor = page.getByRole('textbox', { name: 'Artikel', exact: true })
+    await expect(editor).toBeFocused()
+    await editor.fill('')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('alert').getByText('Dieses Feld ist erforderlich.')).toBeVisible()
+    await editor.fill('Leinenhemd Nord')
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('button', { name: 'Bearbeiten · Leinenhemd Nord' })).toBeFocused()
+    await page.getByRole('checkbox', { name: 'Zeile auswählen · ART-7301' }).check()
+    await page.getByRole('button', { name: 'Status ändern' }).click()
+    let dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Status').selectOption('inactive')
+    await dialog.getByRole('button', { name: 'Speichern' }).click()
+    await expect(dialog).toHaveCount(0)
+    const actions = page.getByRole('button', { name: 'Aktionen · ART-7301' })
+    await actions.click()
+    await page.getByRole('menuitem', { name: 'Details' }).click()
+    dialog = page.getByRole('dialog')
+    await expect(dialog.getByText('Inaktiv', { exact: true })).toBeVisible()
+    await expect(dialog.getByText('Status ändern', { exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+    await expect(actions).toBeFocused()
+    await page.getByRole('tab', { name: 'Formulare' }).click()
+    await page.getByRole('button', { name: 'Speichern' }).click()
+    await expect(page.getByRole('textbox', { name: /Bezeichnung/ })).toBeFocused()
+    await page.getByRole('checkbox', { name: 'Bearbeitungsrecht simulieren' }).uncheck()
+    await page.getByRole('tab', { name: 'Datentabelle' }).click()
+    await actions.click()
+    await expect(page.getByRole('menuitem', { name: 'Bearbeiten' })).toHaveCount(0)
+})
+
+test('opens the entity picker, tree and data job dialogs', async ({ page }) => {
+    await page.getByRole('tab', { name: 'Formulare' }).click()
+    await page.getByRole('button', { name: 'Ansprechperson' }).click()
+    await page.getByRole('searchbox').fill('Mara')
+    await page.getByRole('button', { name: 'Mara Klein' }).click()
+    await expect(page.locator('button[aria-haspopup=dialog]').filter({ hasText: 'Mara Klein' })).toBeVisible()
+    await page.getByRole('tab', { name: 'Strukturen' }).click()
+    const tree = page.getByRole('treeitem', { name: 'Sortiment', exact: true })
+    await tree.focus()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByRole('treeitem', { name: 'Textil', exact: true })).toBeVisible()
+    await page.getByRole('tab', { name: 'Datenjobs' }).click()
+    await page.getByRole('button', { name: 'Importieren' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Importieren' }).click()
+    await expect(dialog.getByRole('alert')).toHaveText('Wählen Sie eine Datei.')
+    await dialog
+        .locator('input[type=file]')
+        .setInputFiles({ name: 'fixture.csv', mimeType: 'text/csv', buffer: Buffer.from('name\nTest\n') })
+    await dialog.getByRole('button', { name: 'Importieren' }).click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.getByText(/Demo-Import abgeschlossen/)).toBeVisible()
+    await page.getByRole('button', { name: 'Exportieren' }).click()
+    const download = page.waitForEvent('download')
+    await dialog.getByRole('button', { name: 'Exportieren' }).click()
+    expect((await download).suggestedFilename()).toBe('erpone-demo.csv')
+})
+
+test('renders on narrow viewports and passes automated accessibility checks', async ({ page, isMobile }) => {
+    expect(await page.evaluate(() => scrollY)).toBe(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        await page.evaluate(() => document.documentElement.clientWidth),
+    )
+    if (isMobile) {
+        await page.getByRole('button', { name: 'Navigation' }).click()
+        await expect(page.getByRole('navigation', { name: 'Navigation' })).toBeVisible()
+        await page.getByRole('button', { name: 'Navigation' }).click()
+    }
+    expect(
+        (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa']).analyze()).violations,
+    ).toEqual([])
+})
+
+test('persists locale and display density', async ({ page }) => {
+    await page.getByRole('button', { name: 'Anzeige' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Sprache').selectOption('en')
+    await dialog.getByLabel('Table density').selectOption('comfortable')
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('heading', { name: 'Component demo' })).toBeVisible()
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'Component demo' })).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+    await expect(page.locator('.layout')).toHaveAttribute('data-density', 'comfortable')
+})

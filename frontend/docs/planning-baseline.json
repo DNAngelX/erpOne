@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "asOf": "2026-12-06",
+  "inventory": {
+    "modules": 17,
+    "navigationNodes": 322,
+    "pages": 307,
+    "pageStatus": {
+      "abgeleitet": 12,
+      "nachgewiesen": 294,
+      "unbekannt": 1
+    },
+    "scopeStatus": {
+      "standard_scope": 293,
+      "excluded_proprietary_plugin": 4,
+      "navigation_container": 9,
+      "documented_alias": 1
+    },
+    "functionsAndPlaceholders": 774,
+    "workflows": 21
+  },
+  "sources": {
+    "master-plan-review.md": "e61adba36c6067cdf5614fdaea5045a40468f81936975f74f13e01bf238dc01d",
+    "architecture.md": "0108a4527e84a8590ce6e357afaf47a9b27404a989827cb425aa00b707f25483",
+    "definition-of-done.md": "848fd7de149b9062b9c0d68319b8258626f868f5eda684e0d8ed36db35af90fd",
+    "roadmap.md": "dd07e047ccccdbd09035e87f49f611791596e9d9d95c0e8f571b1877a612c708",
+    "functional-backend-scope.json": "5409568daa1b37f5181d0d38e85eb1afd4db2529c7988fed77bf2a6ef041a213",
+    "implementation-queue.json": "a3837513de52a1afc405d77469a87a208e5d2cc3a39109b5f0fe3e7d4bc66760",
+    "frontend/api-mapping.json": "38a304380a1cb057760fe318b9abb7f6c3754ebbef1153f72a937716c9c2ceb3",
+    "frontend/backend-handoff-completion-receipt.json": "d7fe50e9dc3a3b51bf114ef7ce12bc035cdd91d56fd66044abf5658a7e705305",
+    "frontend/backend-handoff-review-2026-12-06.json": "4fb3d4d354348cb10e4247a09c61fdcfc16e4dcbbe0293e6cd6ddc71f708d701",
+    "frontend/backend-observations.json": "032fa4325f39fd07b3a92cf5adeab0dfb0673ee8ef5614c8231add0dd63bfcf0",
+    "frontend/components.json": "3613e51ab3399ab1ec3a3845e9603fa21cf58e9134d269947ee7a9ec3469874e",
+    "frontend/coverage.json": "298069040c774f2a7a51c633b5079556b5e7dbf481a93c0994c2346510b1b326",
+    "frontend/dependencies.json": "40e9cd43c4b4a44cd742ee2fa4e060fcc90a14f998bdcabd9d8226de52b63c5c",
+    "frontend/handoffs/frontend-backend-review-2026-12-06.mapping.json": "25829debe76ee7d38793ce0434a0b276cd72b46f176eef63ed45b6e80392e602",
+    "frontend/handoffs/frontend-backend-review-2026-12-06.receipt.json": "2af657967c518726ac825daca95aa831df556ce35356921f169921aff99e271e",
+    "frontend/handoffs/frontend-research-completion-2026-12-06.mapping.json": "d9d6c02e2d8a7db5daac3024e574886b4de1ac8315935371c2574cc58b07fd6e",
+    "frontend/handoffs/frontend-research-completion-2026-12-06.review.json": "b6d4f528a9be9379af5a53a9a5f5b2c05c5c8fbcb84f0392aecf93ba76f85856",
+    "frontend/modules.json": "0b1c0eff2943b075dc532ee47a4e78767c5e9a599e0d358c247ea7b04e5ffdbc",
+    "frontend/navigation.json": "66a0a024273a206fd83fa5c99edc189a7d5da38d3d43f689f7ccac84ec3dabb2",
+    "frontend/pages.json": "810750ef7564fcdf1348edb50ac2d312912a1268241cdac7d611f2f4527ea0a3",
+    "frontend/roadmap.md": "f87ad34182b5dda80f6f94decd972b7061bc5744eab49bf6ca812ff2550cb6e3",
+    "frontend/unknowns.json": "96db4144d7718342f126708f6e08693d28b9d0c3a12cb0bbfaa2a4cddd98330c",
+    "frontend/user-workflows.json": "531d6d09a491266d627c573a2df66b1ec3a4d42546968d4d8b0a1fef80bddc13"
+  },
+  "nativeContract": {
+    "revision": "0dc1e8a6aaf4191267127b1802000569b89c61e2",
+    "path": "openapi/v1.json",
+    "sha256": "923c09e3cc5d35a62d8c1202cc7d31029f87ec9c365c71426b2f6a0d77c8e67e"
+  },
+  "delivery": [
+    {
+      "pageId": "home.login",
+      "scope": "tenant-bound-token",
+      "route": "/login",
+      "operations": [
+        "issueToken",
+        "getCurrentIdentity",
+        "revokeToken"
+      ]
+    },
+    {
+      "pageId": "home.dashboard",
+      "scope": "foundation-shell",
+      "route": "/",
+      "operations": []
+    },
+    {
+      "pageId": "home.preferences",
+      "scope": "device-display-preferences",
+      "operations": []
+    },
+    {
+      "pageId": "settings.system-item-units",
+      "scope": "read-only-reference",
+      "route": "/settings/units",
+      "operations": [
+        "listUnits"
+      ]
+    },
+    {
+      "pageId": "settings.system-orders-payment-currencies",
+      "scope": "read-only-reference",
+      "route": "/settings/currencies",
+      "operations": [
+        "listGeographyCurrencies"
+      ]
+    },
+    {
+      "pageId": "admin.roles",
+      "scope": "read-only-role-catalog",
+      "route": "/settings/roles",
+      "operations": [
+        "listRoles"
+      ]
+    }
+  ],
+  "nextIntake": {
+    "status": "review-required",
+    "waves": [
+      "w0",
+      "w1",
+      "w2",
+      "w3",
+      "w4",
+      "w5"
+    ],
+    "pageIdKey": "pageId",
+    "functionIdKey": "functionIds",
+    "apiMapping": "frontend/api-mapping.json",
+    "dependencyGraph": "frontend/dependencies.json",
+    "openEvidence": "frontend/unknowns.json",
+    "effectiveBackendPlan": "functional-backend-scope.json"
+  }
+}
