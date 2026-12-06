@@ -8,7 +8,8 @@ use Closure;
 interface GuardedHistoricalRows extends HistoricalRows
 {
     /**
-     * @param  (Closure(bool): void)|null  $beforeRecord  Runs under the checkpoint lock before recording any new row. The argument indicates whether the layout identified a key.
+     * @param  (Closure(bool, mixed, int): void)|null  $beforeRecord  Receives the key identification status, input row and one-based position under the checkpoint lock.
+     * @param  bool  $rejectMissingKey  Also run the rejection callback for recognized rows without a usable key.
      */
     public function execute(
         string $sourceSystem,
@@ -24,5 +25,6 @@ interface GuardedHistoricalRows extends HistoricalRows
         ?Closure $rejectNew = null,
         bool $recoverRejectedKeys = false,
         ?Closure $beforeRecord = null,
+        bool $rejectMissingKey = false,
     ): int;
 }

@@ -2,6 +2,8 @@
 
 The internal importer takes the authorized installation assignment map independently from data, as required by D-be6a4ea9cf1430e0. It accepts exactly two ordered readers and a list of typed, date-level provider projections from the same authorized installation and immutable snapshot. The same snapshot identifier implies the same readers, assignment and provider evidence. There is no HTTP import route.
 
+VAT binds the distinct installation assignment to the active tenant, installation and snapshot before opening either reader. Both VAT tables use the same binding, independent of the tenant settings import. The binding commits with both streams and is discarded when the intake rolls back. Replays compare the assignment before resuming from committed offsets. For snapshots from before the binding existed, the committed ledger can establish a sole assignment to the active tenant or an empty assignment. Shape and missing-key outcomes carry no assignment evidence. The published progress contract distinguishes an absent checkpoint from a committed checkpoint at position zero. If either stream has a checkpoint and the ledger cannot establish the original assignment, intake requires reconciliation under a new snapshot ID.
+
 | Source table | Layout and disposition |
 |---|---|
 | `plenty_country_vat` | Width 30. Map positions 1 (configuration ID), 2 (country ID), 5 (location ID), 10 (text margin scheme). Retain the other positions as numbered local JSON with round-trip float precision. |

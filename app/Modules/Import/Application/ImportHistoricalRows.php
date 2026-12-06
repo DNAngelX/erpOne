@@ -27,8 +27,9 @@ final readonly class ImportHistoricalRows implements GuardedHistoricalRows, Hist
         ?Closure $rejectNew = null,
         bool $recoverRejectedKeys = false,
         ?Closure $beforeRecord = null,
+        bool $rejectMissingKey = false,
     ): int {
-        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, $sourceKey), $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord);
+        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, $sourceKey), $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord, $rejectMissingKey);
     }
 
     public function requireParentStreamReady(string $sourceSystem, string $table, string $snapshot, bool $sealIfAbsent = false): void
@@ -43,8 +44,10 @@ final readonly class ImportHistoricalRows implements GuardedHistoricalRows, Hist
         callable $readAfter,
         int $width,
         HistoricalRowRejection $disposition,
+        ?Closure $beforeRecord = null,
+        ?Closure $overrideDisposition = null,
     ): int {
-        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, null), $disposition);
+        return $this->rows->execute($sourceSystem, $table, $snapshot, $readAfter, new RowLayout($width, null), $disposition, reject: $overrideDisposition, beforeRecord: $beforeRecord, rejectMissingKey: true);
     }
 
     public function hasConflict(string $sourceSystem, string $table, string $snapshot, string $sourceKey): bool

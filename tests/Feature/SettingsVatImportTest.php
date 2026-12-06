@@ -176,6 +176,120 @@ it('requires authorized assignments and refuses cross-tenant and cross-installat
         ->and(DB::table('vat_configurations')->pluck('location_id')->unique())->toHaveCount(2);
 });
 
+it('rejects changed assignments before replaying either committed VAT stream', function (): void {
+    $owner = IdentityFixture::create();
+    $other = IdentityFixture::create();
+    Vat::parents($owner);
+    $installation = Vat::INSTALLATION;
+    $snapshot = 'bound-vat-snapshot';
+    $vat = [Vat::configuration()];
+    $posting = [Vat::posting()];
+    $provider = [Vat::evidence()];
+    $counts = [Vat::VAT => 1, Vat::POSTING => 1];
+    $approved = [$installation => [$owner->tenant->id]];
+    $state = fn (): array => array_map(
+        fn (string $table): array => DB::table($table)->orderBy('id')->get()->all(),
+        ['vat_configurations', 'posting_accounts', 'import_outcomes', 'import_checkpoints', 'vat_snapshot_assignments'],
+    );
+
+    expect(Vat::import($owner, $vat, $posting, $provider, $snapshot, assignments: $approved))->toBe($counts);
+    $committed = $state();
+    $unexpectedRead = static fn (): never => throw new RuntimeException('A changed assignment must be rejected before either reader opens.');
+
+    foreach ([[], [$installation => [$owner->tenant->id, $other->tenant->id]], [$installation => [$other->tenant->id]]] as $changed) {
+        expect(fn () => Vat::importReaders($owner, [
+            Vat::VAT => $unexpectedRead,
+            Vat::POSTING => $unexpectedRead,
+        ], $provider, $snapshot, assignments: $changed))
+            ->toThrow(InvalidArgumentException::class, 'The tenant assignment changed for this VAT snapshot')
+            ->and($state())->toEqual($committed);
+    }
+
+    expect(Vat::import($owner, $vat, $posting, $provider, $snapshot, assignments: $approved))->toBe($counts)
+        ->and($state())->toEqual($committed);
+    expect(Vat::import($owner, $vat, $posting, $provider, $snapshot, assignments: [
+        $installation => [$owner->tenant->id, $owner->tenant->id],
+    ]))->toBe($counts)->and($state())->toEqual($committed);
+});
+
+it('verifies a legacy posting stream before binding an assignment to either VAT stream', function (): void {
+    $owner = IdentityFixture::create();
+    Vat::parents($owner);
+    $snapshot = 'legacy-posting-snapshot';
+    $posting = [Vat::posting()];
+    $counts = [Vat::VAT => 0, Vat::POSTING => 1];
+    expect(Vat::import($owner, [], $posting, [], $snapshot))->toBe($counts);
+    $account = DB::table('posting_accounts')->sole();
+    $checkpoints = DB::table('import_checkpoints')->orderBy('id')->get()->all();
+    $outcomes = DB::table('import_outcomes')->orderBy('id')->get()->all();
+    DB::table('vat_snapshot_assignments')->where('snapshot_hash', hash('sha256', $snapshot))->delete();
+
+    expect(fn () => Vat::import($owner, [], $posting, [], $snapshot, assignments: []))
+        ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed VAT progress');
+    $this->assertDatabaseCount('vat_snapshot_assignments', 0);
+
+    expect(Vat::import($owner, [], $posting, [], $snapshot))->toBe($counts)
+        ->and(DB::table('posting_accounts')->sole())->toEqual($account)
+        ->and(DB::table('import_checkpoints')->orderBy('id')->get()->all())->toEqual($checkpoints)
+        ->and(DB::table('import_outcomes')->orderBy('id')->get()->all())->toEqual($outcomes);
+    $this->assertDatabaseCount('vat_snapshot_assignments', 1);
+});
+
+it('requires reconciliation when legacy VAT outcomes do not identify the original assignment', function (): void {
+    $owner = IdentityFixture::create();
+    $other = IdentityFixture::create();
+    $ambiguous = [Vat::INSTALLATION => [$owner->tenant->id, $other->tenant->id]];
+    $cases = [
+        'legacy-shape-only' => [[[801]], null],
+        'legacy-ambiguous' => [[Vat::posting()], $ambiguous],
+    ];
+    foreach ($cases as $snapshot => [$posting, $assignments]) {
+        expect(Vat::import($owner, [], $posting, [], $snapshot, assignments: $assignments))
+            ->toBe([Vat::VAT => 0, Vat::POSTING => 1]);
+        DB::table('vat_snapshot_assignments')->where('snapshot_hash', hash('sha256', $snapshot))->delete();
+
+        expect(fn () => Vat::import($owner, [], $posting, [], $snapshot, assignments: $assignments))
+            ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed VAT progress');
+        $this->assertDatabaseCount('vat_snapshot_assignments', 0);
+    }
+
+    $this->assertDatabaseCount('posting_accounts', 0);
+    $this->assertDatabaseCount('import_outcomes', 2);
+    $this->assertDatabaseCount('import_checkpoints', 4);
+});
+
+it('requires reconciliation for a legacy empty VAT snapshot while allowing a fresh empty intake', function (): void {
+    $owner = IdentityFixture::create();
+    $snapshot = 'legacy-empty';
+    $approved = [Vat::INSTALLATION => [$owner->tenant->id]];
+    $counts = [Vat::VAT => 0, Vat::POSTING => 0];
+    expect(Vat::import($owner, [], [], [], $snapshot, assignments: $approved))->toBe($counts);
+    $checkpoints = DB::table('import_checkpoints')->orderBy('id')->get()->all();
+    expect(array_column($checkpoints, 'position'))->toEqual([0, 0]);
+    $this->assertDatabaseCount('import_outcomes', 0);
+    DB::table('vat_snapshot_assignments')->where('snapshot_hash', hash('sha256', $snapshot))->delete();
+
+    $unexpectedRead = static fn (): never => throw new RuntimeException('An unverified legacy assignment must be rejected before either reader opens.');
+    foreach ([[], $approved] as $assignments) {
+        expect(fn () => Vat::importReaders($owner, [
+            Vat::VAT => $unexpectedRead,
+            Vat::POSTING => $unexpectedRead,
+        ], [], $snapshot, assignments: $assignments))
+            ->toThrow(InvalidArgumentException::class, 'The tenant assignment cannot be verified against committed VAT progress')
+            ->and(DB::table('import_checkpoints')->orderBy('id')->get()->all())->toEqual($checkpoints);
+        $this->assertDatabaseCount('vat_snapshot_assignments', 0);
+        $this->assertDatabaseCount('import_outcomes', 0);
+    }
+
+    $fresh = 'fresh-empty';
+    expect(Vat::import($owner, [], [], [], $fresh, assignments: $approved))->toBe($counts)
+        ->and(Vat::import($owner, [], [], [], $fresh, assignments: $approved))->toBe($counts);
+    $this->assertDatabaseHas('vat_snapshot_assignments', ['snapshot_hash' => hash('sha256', $fresh)]);
+    $this->assertDatabaseCount('vat_snapshot_assignments', 1);
+    $this->assertDatabaseCount('import_checkpoints', 4);
+    $this->assertDatabaseCount('import_outcomes', 0);
+});
+
 it('rolls back both table writes, occurrence outcomes and checkpoints when a reader fails', function (): void {
     $identity = IdentityFixture::create();
     Vat::parents($identity);
@@ -197,5 +311,6 @@ it('rolls back both table writes, occurrence outcomes and checkpoints when a rea
     $this->assertDatabaseCount('posting_accounts', 0);
     $this->assertDatabaseCount('import_checkpoints', $checkpoints);
     $this->assertDatabaseCount('import_outcomes', $outcomes);
+    $this->assertDatabaseCount('vat_snapshot_assignments', 0);
     expect(Vat::import($identity, $vat, $posting, $provider))->toBe([Vat::VAT => 1, Vat::POSTING => 1]);
 });

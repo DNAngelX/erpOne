@@ -24,10 +24,10 @@ final class ImportRows
     /**
      * @param  callable(int): iterable<mixed>  $readAfter  Open the immutable snapshot after the given number of rows.
      * @param  (Closure(string, list<mixed>): (string|int))|HistoricalRowRejection  $write  Target writer or fixed disposition for recognized rows.
-     * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $reject
+     * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $reject  Reject a keyed row or, when enabled, a recognized row without a usable key.
      * @param  (Closure(mixed): ?string)|null  $rejectedKey
      * @param  (Closure(list<mixed>): ?HistoricalRowRejection)|null  $rejectNew
-     * @param  (Closure(bool): void)|null  $beforeRecord  Runs under the checkpoint lock for a new occurrence, including malformed rows.
+     * @param  (Closure(bool, mixed, int): void)|null  $beforeRecord  Runs under the checkpoint lock for a new occurrence, including malformed rows.
      */
     public function execute(
         string $sourceSystem,
@@ -42,6 +42,7 @@ final class ImportRows
         ?Closure $rejectNew = null,
         bool $recoverRejectedKeys = false,
         ?Closure $beforeRecord = null,
+        bool $rejectMissingKey = false,
     ): int {
         if ($sourceSystem === '' || $table === '' || $snapshot === '') {
             throw new InvalidArgumentException('A source system, table and immutable snapshot identity are required.');
@@ -73,7 +74,7 @@ final class ImportRows
                 continue;
             }
 
-            $committed = DB::transaction(function () use ($checkpoint, $position, $row, $layout, $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord): int {
+            $committed = DB::transaction(function () use ($checkpoint, $position, $row, $layout, $write, $reject, $rejectedKey, $trackRepeats, $rejectNew, $recoverRejectedKeys, $beforeRecord, $rejectMissingKey): int {
                 $current = ImportCheckpoint::query()->lockForUpdate()->findOrFail($checkpoint->id);
                 if ($current->position >= $position) {
                     return $current->position;
@@ -83,9 +84,9 @@ final class ImportRows
                 }
 
                 $identity = $layout->identify($row);
-                $beforeRecord?->__invoke(is_string($identity));
+                $beforeRecord?->__invoke(is_string($identity), $row, $position);
                 $provenanceKey = is_string($identity) ? $identity : $rejectedKey?->__invoke($row);
-                if (is_string($identity) && $reject !== null) {
+                if ($reject !== null && (is_string($identity) || ($rejectMissingKey && $identity === QuarantineReason::MissingKey))) {
                     $identity = $reject($row) ?? $identity;
                 }
 
@@ -217,12 +218,12 @@ final class ImportRows
             ->exists();
     }
 
-    /** @return array{position: int, outcomes: list<array{reason: ?string, count: int}>} */
+    /** @return array{has_checkpoint: bool, position: int, outcomes: list<array{reason: ?string, count: int}>} */
     public function committedProgress(string $sourceSystem, string $table, string $snapshot): array
     {
         $checkpoint = $this->snapshotCheckpoint($sourceSystem, $table, $snapshot)->first(['id', 'position']);
         if ($checkpoint === null) {
-            return ['position' => 0, 'outcomes' => []];
+            return ['has_checkpoint' => false, 'position' => 0, 'outcomes' => []];
         }
 
         $outcomes = ImportOutcome::query()->where('checkpoint_id', $checkpoint->id)
@@ -232,7 +233,7 @@ final class ImportRows
             ->map(fn (ImportOutcome $outcome): array => ['reason' => $outcome->reason, 'count' => (int) $outcome->occurrence_count])
             ->all();
 
-        return ['position' => $checkpoint->position, 'outcomes' => $outcomes];
+        return ['has_checkpoint' => true, 'position' => $checkpoint->position, 'outcomes' => $outcomes];
     }
 
     /** @return Builder<ImportOutcome> */
@@ -262,7 +263,8 @@ final class ImportRows
             'position' => $position,
         ];
         if ($write instanceof HistoricalRowRejection) {
-            $this->recordRejection($location, $identity === QuarantineReason::UnknownShape ? $identity : $write, null);
+            $reason = $identity instanceof HistoricalRowRejection || $identity === QuarantineReason::UnknownShape ? $identity : $write;
+            $this->recordRejection($location, $reason, null);
 
             return;
         }

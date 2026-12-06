@@ -201,6 +201,8 @@ final class SettingsVatRollbackTest extends TestCase
         $this->assertDatabaseCount('import_outcomes', 9);
 
         $migration = require app_path('Modules/SettingsVat/Database/Migrations/2026_01_01_000007_create_settings_vat_tables.php');
+        $assignments = require app_path('Modules/SettingsVat/Database/Migrations/2026_01_01_000015_create_vat_snapshot_assignments.php');
+        $assignments->down();
         $migration->down();
         $this->assertDatabaseCount('import_checkpoints', 12);
         $this->assertDatabaseCount('import_outcomes', 7);
@@ -208,8 +210,10 @@ final class SettingsVatRollbackTest extends TestCase
         $this->assertDatabaseCount('geo_import_records', 2);
         $this->assertDatabaseHas('role_permissions', ['role_id' => $identity->roleId, 'permission' => 'settings.vat.read']);
         $migration->up();
+        $assignments->up();
 
         $this->assertSame([Vat::VAT => 1, Vat::POSTING => 1], Vat::import($identity, $configuration, $accounts, $evidence));
+        $this->assertDatabaseCount('vat_snapshot_assignments', 1);
         $this->assertDatabaseCount('vat_configurations', 1);
         $this->assertDatabaseCount('posting_accounts', 1);
         $this->assertDatabaseCount('import_checkpoints', 14);

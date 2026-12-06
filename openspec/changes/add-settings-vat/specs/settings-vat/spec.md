@@ -2,7 +2,7 @@
 
 ### Requirement: Historical tax and posting-account intake
 
-The system SHALL map only verified source positions, retain other positions locally, and account for each row in the tenant-scoped historical import ledger. Historical writes SHALL commit with provenance and SHALL emit no live workflow events.
+The system SHALL map only verified source positions, retain other positions locally, and account for each row in the tenant-scoped historical import ledger. Historical writes SHALL commit with provenance and SHALL emit no live workflow events. The importer SHALL verify the operator-approved assignment is unchanged before opening either reader on replay and require reconciliation when legacy checkpoints cannot establish the assignment.
 
 #### Scenario: An authorized installation provides both tables
 
@@ -19,6 +19,26 @@ The system SHALL map only verified source positions, retain other positions loca
 - **WHEN** the same snapshot is replayed or an intake fails before committing
 - **THEN** replay preserves target IDs and counts, and a failed intake leaves no partial target or checkpoint changes
 - **AND** equivalent positional lists with the same provider evidence preserve their fingerprint
+
+#### Scenario: An installation assignment changes on replay
+
+- **WHEN** a VAT intake reuses an immutable snapshot in the same tenant and installation with a different set of assigned tenant IDs
+- **THEN** it rejects the replay before opening either reader, even when both streams have already reached their committed offsets
+- **AND** neither target rows, outcomes nor checkpoints change
+- **AND** replay with the original distinct set preserves counts and target IDs
+
+#### Scenario: VAT progress predates assignment binding
+
+- **WHEN** a VAT intake replays a snapshot with committed progress and no assignment binding
+- **THEN** its assignment must agree with the recorded outcomes for both streams before intake proceeds
+- **AND** accepted and assignment-approved outcomes require the active tenant as the sole assignment, while missing-assignment outcomes require an empty set
+- **AND** shape and missing-key outcomes provide no assignment evidence, and outcomes that cannot establish the assignment require reconciliation under a new snapshot ID
+
+#### Scenario: An empty VAT snapshot predates assignment binding
+
+- **WHEN** a VAT intake reuses an unbound snapshot with a committed zero-position checkpoint and no assignment evidence in either stream
+- **THEN** it requires reconciliation before opening either reader and preserves the checkpoints without creating a binding
+- **AND** an empty intake under a fresh snapshot with no checkpoints binds its assignment and records zero counts for both streams
 
 #### Scenario: An invalid shape retains a recognized identifier
 

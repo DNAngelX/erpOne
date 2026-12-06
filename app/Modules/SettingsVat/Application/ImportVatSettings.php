@@ -22,6 +22,7 @@ final readonly class ImportVatSettings
         private TenantContext $tenant,
         private CountryIdentity $countries,
         private AccountingLocationIdentity $locations,
+        private BindVatSnapshotAssignment $assignments,
     ) {}
 
     /**
@@ -31,6 +32,7 @@ final readonly class ImportVatSettings
      * @return array<string, int> Committed row counts, including replays and quarantines.
      *
      * @throws IncompleteRejectedKeyProvenance When a required parent snapshot needs replay before a new link can be evaluated.
+     * @throws InvalidArgumentException When snapshot inputs are invalid or the assignment disagrees with committed intake.
      */
     public function execute(string $installation, string $snapshot, array $authorisedAssignments, array $readers, array $providerEntries): array
     {
@@ -58,7 +60,9 @@ final readonly class ImportVatSettings
         };
         $provider = new ProviderVatEvidence($providerEntries);
 
-        return DB::transaction(function () use ($installation, $snapshot, $tables, $readers, $assignmentRejection, $provider): array {
+        return DB::transaction(function () use ($installation, $snapshot, $tables, $readers, $assigned, $assignmentRejection, $provider): array {
+            $this->assignments->execute($installation, $snapshot, $assigned, $assignmentRejection);
+
             $counts = [];
             foreach ($tables as $table) {
                 $counts[$table->value] = $this->importTable(

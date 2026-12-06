@@ -2,13 +2,19 @@
 
 namespace App\Modules\Identity\Application;
 
+use App\Foundation\Identity\TenantAuthorization;
 use App\Modules\Identity\Domain\RolePermission;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Facades\DB;
 
-final class TenantAccess
+final class TenantAccess implements TenantAuthorization
 {
+    public function permits(int $actorId, string $tenantId, ?string $permission = null): bool
+    {
+        return self::allows($actorId, $tenantId, $permission);
+    }
+
     public static function allows(int $userId, string $tenantId, ?string $permission = null): bool
     {
         $membership = self::membership($userId, $tenantId);

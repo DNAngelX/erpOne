@@ -1,0 +1,11 @@
+## Context
+
+The reviewed package cites structure-manifest.json, column-profiles.json, property-catalog-reverse-spec.json, property-relations-reverse-spec.json, pim-remaining-reverse-spec.json, pim-remaining-key-evidence.json, pim-remaining-api-evidence.json and pim-property2-ancillary-api-evidence.json. The supplied aggregate profiles establish table widths and dispositions. They contain no verified position-to-field map or canonical keys. The two tables eligible for confirmed-field mapping remain positional until such a map is available. The Property2 mapping table remains raw. The eight Property v1 tables are archived with projections deferred pending explicit parity evidence. Five characteristic tables remain separately identifiable.
+
+## Decisions
+
+- Accept reopenable, positional readers for any supplied subset of the 22 streams in the active intake tenant. Validate all reader names before intake and bind the full distinct approved assignment set before any reader opens.
+- Retain recognized, assigned rows locally as positional data. Preserve the table and its disposition for each payload. Use a digest of the stored positional encoding under the scoped source table as a technical retention key. Encode cells by value and store floats as big-endian binary doubles, matching Core Import's fingerprint semantics. The first accepted occurrence gives the installation, snapshot and one-based row position. Core Import tracks each repeat or rejection at its own position. A different payload receives its own retained identity because no business key is verified.
+- Keep the raw mapping, Property2 ancillary records, Property v1 archive, and legacy characteristics distinct. Property definitions, selection options and groups are distinct contracts. Unit types remain with Settings Units. The selection rule takes the explicitly declared native property type and checks that every supplied option belongs to that property. This input contract carries no upstream type interpretation.
+- Retained-field lookup requires an active tenant. It returns one positional field and its provenance from the tenant-owned archive. A foreign record is treated as absent.
+- Use Core Import's row transaction for the retained payload, outcome and checkpoint. Historical intake generates no live workflow events.
